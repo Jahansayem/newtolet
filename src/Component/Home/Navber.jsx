@@ -52,9 +52,9 @@ const NavSearchOverlay = dynamic(
   }
 )
 
-// Single-row header links: 64px row, 2px active bar on the bottom edge.
+// Compact single-row desktop links keep the full navigation usable at the lg breakpoint.
 const desktopLinkClassName = (isActive) =>
-  `relative inline-flex h-16 items-center gap-1.5 whitespace-nowrap px-1 text-xl font-bold transition-colors after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:rounded-full after:transition-colors ${
+  `relative inline-flex h-12 items-center gap-1 whitespace-nowrap px-0.5 text-sm font-semibold transition-colors after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:rounded-full after:transition-colors xl:h-14 xl:text-base ${
     isActive
       ? 'text-brand after:bg-brand'
       : 'text-ink/80 after:bg-transparent hover:text-brand'
@@ -323,13 +323,13 @@ const Navber = () => {
         isHomepage && !homeNavVisible ? '-translate-y-full pointer-events-none' : 'translate-y-0'
       }`}
     >
-      <div className='site-shell site-shell-full flex min-h-20 items-center gap-3 py-3 lg:gap-6 lg:px-25'>
-        <Link to="/" className="inline-flex min-h-11 shrink-0 items-center" aria-label={t('nav.logoAlt')}>
-          <Logo alt={t('nav.logoAlt')} />
+      <div className='site-shell site-shell-full flex min-h-16 items-center gap-2 py-2 xl:gap-4'>
+        <Link to="/" className="inline-flex min-h-10 shrink-0 items-center" aria-label={t('nav.logoAlt')}>
+          <Logo className="h-12 w-auto max-w-44 object-contain xl:h-14 xl:max-w-52" alt={t('nav.logoAlt')} />
         </Link>
 
         <nav aria-label={t('nav.mainNavigation')} className="hidden min-w-0 flex-1 items-center lg:flex">
-          <ul className="flex min-w-0 items-center gap-5">
+          <ul className="flex min-w-0 items-center gap-3 xl:gap-5">
             <li>
               <DesktopNavLink href="/" label={t('nav.home')} isActive={isDesktopLinkActive('home')} />
             </li>
@@ -394,20 +394,20 @@ const Navber = () => {
             <FiSearch className="text-xl" aria-hidden="true" />
           </button>
 
-          <Link to="/addproperty" className="ui-btn ui-btn-primary ui-btn-lg text-xl hidden lg:inline-flex">
-            <FiPlus className="text-xl" aria-hidden="true" />
+          <Link to="/addproperty" className="ui-btn ui-btn-primary hidden min-h-10 gap-1.5 px-3 py-2 text-sm lg:inline-flex xl:px-3.5">
+            <FiPlus className="text-base" aria-hidden="true" />
             <span>{t('nav.addProperty')}</span>
           </Link>
 
           <Link
             to="/orderhome"
-            className="ui-btn ui-btn-secondary ui-btn-lg text-xl hidden xl:inline-flex"
+            className="ui-btn ui-btn-secondary hidden min-h-10 gap-1.5 px-3 py-2 text-sm xl:inline-flex"
           >
-            <FiPackage className="text-xl" aria-hidden="true" />
+            <FiPackage className="text-base" aria-hidden="true" />
             <span>{t('nav.orderHome')}</span>
           </Link>
 
-          <LanguageToggle size="xl" className="hidden md:inline-flex" />
+          <LanguageToggle size="sm" className="hidden md:inline-flex" />
 
           <SavedSearchBell />
 
@@ -458,8 +458,8 @@ const Navber = () => {
               ) : null}
             </div>
           ) : (
-            <Link to="/login" className="ui-btn ui-btn-secondary ui-btn-lg text-xl hidden lg:inline-flex">
-              <FiUser className="text-xl" aria-hidden="true" />
+            <Link to="/login" className="ui-btn ui-btn-secondary hidden min-h-10 gap-1.5 px-3 py-2 text-sm lg:inline-flex">
+              <FiUser className="text-base" aria-hidden="true" />
               <span>{t('nav.login')}</span>
             </Link>
           )}

@@ -7,6 +7,7 @@ const PAGE_BY_PATH = Object.freeze({
   '/book': 'book',
   '/book/buy-credits': 'book-buy-credits',
   '/career': 'career',
+  '/compare': 'compare',
   '/contact': 'contact',
   '/dashboard': 'dashboard',
   '/bd/property-listing': 'propertylist2',
@@ -25,6 +26,7 @@ const PAGE_BY_PATH = Object.freeze({
   '/refund': 'refund',
   '/registration': 'registration',
   '/reset-password': 'reset-password',
+  '/saved': 'saved',
   '/terms': 'terms',
 })
 
@@ -99,16 +101,19 @@ export const buildPageHref = (page = '', params = {}, hash = '') => {
 }
 
 export const getRoutePage = (pathname = '/', searchParamsLike = null) => {
-  const explicitPage =
-    typeof searchParamsLike?.get === 'function'
-      ? searchParamsLike.get('page')
-      : searchParamsLike?.page
-
-  if (explicitPage) {
-    return String(explicitPage).trim()
-  }
-
   const normalizedPath = normalizePathname(pathname)
+
+  // Legacy '/?page=about' URLs only exist on the home path. Elsewhere ?page= is pagination.
+  if (normalizedPath === '/') {
+    const explicitPage =
+      typeof searchParamsLike?.get === 'function'
+        ? searchParamsLike.get('page')
+        : searchParamsLike?.page
+
+    if (explicitPage && !/^\d+$/.test(String(explicitPage).trim())) {
+      return String(explicitPage).trim()
+    }
+  }
 
   if (normalizedPath.startsWith('/bd/property-division/')) {
     return 'propertylist2'
@@ -161,6 +166,10 @@ export const buildBookHref = (id) => buildPageHref('book', { id })
 
 export const buildEditPropertyHref = (propertyId, params = {}) =>
   buildPageHref('edit-property', { propertyId, ...params })
+
+/** The admin edit screen for one listing, inside the admin panel. */
+export const buildAdminEditPropertyHref = (propertyId) =>
+  buildPageHref('admin', { tab: 'properties', edit: propertyId })
 
 export const buildDashboardHref = (tab = 'dashboard') =>
   buildPageHref('dashboard', { tab })

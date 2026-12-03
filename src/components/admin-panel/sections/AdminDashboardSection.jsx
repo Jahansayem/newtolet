@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   BiImage,
   BiPackage,
@@ -19,6 +19,8 @@ import {
   getDailySubmitterWiseListingReport,
 } from '../../../services/adminService'
 import { getCoverPhotos } from '../../../services/coverPhotoService'
+import StatCard from '../../ui/StatCard'
+import CustomerOrderCounters from '../customer-orders/CustomerOrderCounters'
 
 const REPORT_FILTER_PRESETS = {
   last7: 'last7',
@@ -144,20 +146,8 @@ const buildReportRangeLabel = (filter, startDate, endDate) => {
   return 'Last 7 Days'
 }
 
-const MetricCard = ({ label, value, meta, icon: Icon, tone }) => (
-  <div className={`rounded-[28px] border p-6 shadow-sm ${tone}`}>
-    <div className="flex items-start justify-between gap-4">
-      <div>
-        <p className="text-sm font-medium text-white/80">{label}</p>
-        <p className="mt-3 text-4xl font-bold tracking-tight text-white">{value}</p>
-        <p className="mt-2 text-xs font-medium text-white/70">{meta}</p>
-      </div>
-      <div className="rounded-2xl bg-white/15 p-3 text-3xl text-white">
-        <Icon />
-      </div>
-    </div>
-  </div>
-)
+// Neutral, token-based metric tile (the `tone` prop from the old gradient cards is ignored).
+const MetricCard = ({ label, value, meta, icon: Icon }) => <StatCard label={label} value={value} hint={meta} icon={Icon ? <Icon /> : null} />
 
 const AdminDashboardSection = ({ onQuickAction }) => {
   const [loading, setLoading] = useState(true)
@@ -183,6 +173,7 @@ const AdminDashboardSection = ({ onQuickAction }) => {
     ...createLast7Range(),
   }))
   const [reportErrorMessage, setReportErrorMessage] = useState('')
+  const isMountedRef = useRef(true)
 
   const activeReportRange = useMemo(() => buildReportFilterRange(reportFilter), [reportFilter])
   const reportRangeLabel = useMemo(
@@ -222,7 +213,7 @@ const AdminDashboardSection = ({ onQuickAction }) => {
     (submitter) => (submitterListingReport.todayCountsBySubmitterId?.[submitter.id] || 0) > 0
   )
 
-  const loadDashboardStats = async (rangeOverride = buildReportFilterRange(reportFilter)) => {
+  const loadDashboardStats = useCallback(async (rangeOverride = buildReportFilterRange(reportFilter)) => {
     setLoading(true)
 
     const [
@@ -238,6 +229,10 @@ const AdminDashboardSection = ({ onQuickAction }) => {
       getDailySubmitterWiseListingReport(rangeOverride),
       getCoverPhotos(),
     ])
+
+    if (!isMountedRef.current) {
+      return
+    }
 
     if (!error && data) {
       setStats(data)
@@ -266,13 +261,21 @@ const AdminDashboardSection = ({ onQuickAction }) => {
         : ''
     )
     setLoading(false)
-  }
+  }, [reportFilter])
+
+  useEffect(() => {
+    isMountedRef.current = true
+
+    return () => {
+      isMountedRef.current = false
+    }
+  }, [])
 
   useEffect(() => {
     if (reportFilter.preset !== REPORT_FILTER_PRESETS.custom) {
       void loadDashboardStats(buildReportFilterRange(reportFilter))
     }
-  }, [reportFilter.preset])
+  }, [loadDashboardStats, reportFilter])
 
   const handleReportPresetChange = (preset) => {
     if (preset === REPORT_FILTER_PRESETS.month) {
@@ -325,7 +328,7 @@ const AdminDashboardSection = ({ onQuickAction }) => {
   return (
     <div className="space-y-6">
       {loading ? (
-        <div className="rounded-[28px] border border-slate-200 bg-white p-10 text-center text-sm text-slate-500 shadow-sm">
+        <div className="rounded-[var(--radius-panel)] border border-slate-200 bg-white p-10 text-center text-sm text-slate-500 shadow-sm">
           Loading dashboard...
         </div>
       ) : null}
@@ -333,38 +336,41 @@ const AdminDashboardSection = ({ onQuickAction }) => {
       <div className={loading ? 'hidden' : 'space-y-6'}>
         <div className="grid grid-cols-1 gap-6 md:grid-cols-2 2xl:grid-cols-4">
           <MetricCard
-            label="Total Admin Users"
+            label="Users"
             value={stats.totalUsers}
-            meta={`${stats.activeUsers} active`}
+            meta={`${stats.activeUsers} active · ${stats.adminUsers ?? 0} admins`}
             icon={BiUser}
-            tone="border-blue-200 bg-gradient-to-br from-[#465fff] to-[#6d7cff]"
+            tone="border-transparent bg-brand"
           />
           <MetricCard
             label="Total Properties"
             value={stats.totalProperties}
             meta={`${stats.pendingProperties} pending`}
             icon={GiHouse}
-            tone="border-emerald-200 bg-gradient-to-br from-emerald-500 to-emerald-600"
+            tone="border-transparent bg-success"
           />
           <MetricCard
             label="Total Orders"
             value={stats.totalOrders}
             meta="All time"
             icon={BiPackage}
-            tone="border-violet-200 bg-gradient-to-br from-violet-500 to-violet-600"
+            tone="border-transparent bg-ink"
           />
           <MetricCard
             label={reportRangeLabel}
             value={listingReport.totalNewListings}
             meta="New listings in range"
             icon={MdDashboard}
-            tone="border-cyan-200 bg-gradient-to-br from-cyan-500 to-sky-600"
+            tone="border-transparent bg-primary-700"
           />
         </div>
 
+        {/* Hidden for admins without orders.manage and until the customer orders migration is applied. */}
+        <CustomerOrderCounters title="Customer orders" hideOnError />
+
         <div className="grid grid-cols-1 gap-6 xl:grid-cols-[1.5fr_1fr]">
-          <div className="rounded-[28px] border border-slate-200 bg-white p-6 shadow-sm">
-            <div className="mb-6 flex flex-col gap-4 rounded-[24px] border border-slate-200 bg-slate-50 p-4">
+          <div className="rounded-[var(--radius-panel)] border border-slate-200 bg-white p-6 shadow-sm">
+            <div className="mb-6 flex flex-col gap-4 rounded-2xl border border-slate-200 bg-slate-50 p-4">
               <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
                 <div>
                   <h2 className="text-lg font-semibold text-slate-900">Report Filters</h2>
@@ -380,7 +386,7 @@ const AdminDashboardSection = ({ onQuickAction }) => {
                       onClick={() => handleReportPresetChange(preset)}
                       className={`rounded-2xl px-4 py-2 text-sm font-medium transition ${
                         reportFilter.preset === preset
-                          ? 'bg-[#465fff] text-white'
+                          ? 'bg-brand text-white'
                           : 'bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-100'
                       }`}
                     >
@@ -409,7 +415,7 @@ const AdminDashboardSection = ({ onQuickAction }) => {
                           startDate: event.target.value,
                         }))
                       }
-                      className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700 outline-none transition focus:border-[#465fff]"
+                      className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700 outline-none transition focus:border-brand"
                     />
                   </div>
                   <div className="flex-1">
@@ -425,7 +431,7 @@ const AdminDashboardSection = ({ onQuickAction }) => {
                           endDate: event.target.value,
                         }))
                       }
-                      className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700 outline-none transition focus:border-[#465fff]"
+                      className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700 outline-none transition focus:border-brand"
                     />
                   </div>
                   <button
@@ -464,7 +470,7 @@ const AdminDashboardSection = ({ onQuickAction }) => {
                   <div key={day.date} className="grid grid-cols-[80px_1fr_40px] items-center gap-3">
                     <span className="text-sm font-medium text-slate-600">{day.label}</span>
                     <div className="h-3 overflow-hidden rounded-full bg-slate-100">
-                      <div className="h-full rounded-full bg-gradient-to-r from-[#465fff] to-cyan-500" style={{ width }} />
+                      <div className="h-full rounded-full bg-brand" style={{ width }} />
                     </div>
                     <span className="text-right text-sm font-semibold text-slate-900">{day.count}</span>
                   </div>
@@ -475,29 +481,29 @@ const AdminDashboardSection = ({ onQuickAction }) => {
 
           <div className="space-y-6">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div className="rounded-[28px] border border-slate-200 bg-white p-5 shadow-sm">
+              <div className="rounded-[var(--radius-panel)] border border-slate-200 bg-white p-5 shadow-sm">
                 <p className="text-sm text-slate-500">Today&apos;s Listings</p>
                 <p className="mt-2 text-3xl font-bold text-slate-900">{todaysListingCount}</p>
                 <p className="mt-2 text-xs font-medium text-slate-400">Fresh property submissions today</p>
               </div>
-              <div className="rounded-[28px] border border-slate-200 bg-white p-5 shadow-sm">
+              <div className="rounded-[var(--radius-panel)] border border-slate-200 bg-white p-5 shadow-sm">
                 <p className="text-sm text-slate-500">Cover Photos</p>
                 <p className="mt-2 text-3xl font-bold text-slate-900">{coverPhotoCount}</p>
                 <p className="mt-2 text-xs font-medium text-slate-400">Homepage cover assets</p>
               </div>
-              <div className="rounded-[28px] border border-slate-200 bg-white p-5 shadow-sm">
+              <div className="rounded-[var(--radius-panel)] border border-slate-200 bg-white p-5 shadow-sm">
                 <p className="text-sm text-slate-500">Pending Review</p>
                 <p className="mt-2 text-3xl font-bold text-slate-900">{stats.pendingProperties}</p>
                 <p className="mt-2 text-xs font-medium text-slate-400">Properties awaiting moderation</p>
               </div>
-              <div className="rounded-[28px] border border-slate-200 bg-white p-5 shadow-sm">
+              <div className="rounded-[var(--radius-panel)] border border-slate-200 bg-white p-5 shadow-sm">
                 <p className="text-sm text-slate-500">Feedback</p>
                 <p className="mt-2 text-3xl font-bold text-slate-900">{stats.totalFeedback}</p>
                 <p className="mt-2 text-xs font-medium text-slate-400">Customer reviews and comments</p>
               </div>
             </div>
 
-            <div className="rounded-[28px] border border-slate-200 bg-white p-6 shadow-sm">
+            <div className="rounded-[var(--radius-panel)] border border-slate-200 bg-white p-6 shadow-sm">
               <h3 className="text-lg font-semibold text-slate-900">Quick Actions</h3>
               <div className="mt-4 grid grid-cols-1 gap-3">
                 {[
@@ -505,17 +511,17 @@ const AdminDashboardSection = ({ onQuickAction }) => {
                   ['properties', 'Review properties', GiHouse],
                   ['orders', 'Update orders', BiPackage],
                   ['feedback', 'Moderate feedback', MdFeedback],
-                  ['pricing', 'Adjust credits', MdSettings],
-                  ['cover-photos', 'Refresh banners', BiImage],
+                  ['credits', 'Adjust credits', MdSettings],
+                  ['content', 'Refresh banners', BiImage],
                   ['inquiries', 'Review inquiries', MdAdd],
                 ].map(([key, label, Icon]) => (
                   <button
                     key={key}
                     type="button"
                     onClick={() => onQuickAction(key)}
-                    className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-left text-sm font-medium text-slate-700 transition hover:border-[#465fff] hover:bg-[#eef2ff]"
+                    className="flex min-h-11 items-center gap-3 rounded-[var(--radius-card)] border border-line bg-canvas px-4 py-3 text-left text-sm font-medium text-ink transition hover:border-brand hover:bg-brand-soft"
                   >
-                    <span className="inline-flex h-10 w-10 items-center justify-center rounded-2xl bg-white text-[#465fff] shadow-sm">
+                    <span className="inline-flex h-10 w-10 items-center justify-center rounded-[var(--radius-card)] bg-surface text-brand shadow-card" aria-hidden="true">
                       <Icon />
                     </span>
                     <span>{label}</span>
@@ -526,7 +532,7 @@ const AdminDashboardSection = ({ onQuickAction }) => {
           </div>
         </div>
 
-        <div className="rounded-[28px] border border-slate-200 bg-white p-6 shadow-sm">
+        <div className="rounded-[var(--radius-panel)] border border-slate-200 bg-white p-6 shadow-sm">
           <div className="flex flex-col gap-3 border-b border-slate-100 pb-4 sm:flex-row sm:items-start sm:justify-between">
             <div>
               <h3 className="text-xl font-semibold text-slate-900">Daily User-Wise Listing</h3>
@@ -548,7 +554,7 @@ const AdminDashboardSection = ({ onQuickAction }) => {
             </div>
           ) : (
             <div className="mt-6 space-y-6">
-              <div className="rounded-[24px] border border-cyan-100 bg-cyan-50 p-4">
+              <div className="rounded-[var(--radius-card)] border border-line bg-canvas p-4">
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                   <div>
                     <h4 className="text-base font-semibold text-slate-900">Today User-Wise Listing</h4>
@@ -560,7 +566,7 @@ const AdminDashboardSection = ({ onQuickAction }) => {
                 </div>
                 <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
                   {(submittersWithListingsToday.length > 0 ? submittersWithListingsToday : dashboardSubmitters).map((submitter) => (
-                    <div key={submitter.id} className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-cyan-100">
+                    <div key={submitter.id} className="ui-card p-4">
                       <p className="text-sm font-medium text-slate-600">{submitter.name}</p>
                       <p className="mt-2 text-2xl font-bold text-slate-900">
                         {submitterListingReport.todayCountsBySubmitterId?.[submitter.id] || 0}

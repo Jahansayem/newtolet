@@ -1,24 +1,35 @@
-import React, { useState, useCallback, memo } from 'react';
+import React, { useState, useCallback, memo, useMemo } from 'react';
 import locationData from '../../thetolet_locations_bundle.json';
+import { useLanguage } from '../../i18n/useLanguage';
 
 const Places = ({ onLocationSelect }) => {
+    const { t, tv } = useLanguage();
     // Transform hierarchical data to flat structures for compatibility
-    const divisions = locationData.divisions.map(d => d.name);
-    const districts = {};
-    const areas = {};
-    const subAreas = {};
+    const { divisions, districts, areas, subAreas } = useMemo(() => {
+        const nextDivisions = locationData.divisions.map(d => d.name);
+        const nextDistricts = {};
+        const nextAreas = {};
+        const nextSubAreas = {};
 
-    locationData.divisions.forEach(division => {
-        districts[division.name] = division.districts.map(d => d.name);
-        division.districts.forEach(district => {
-            areas[district.name] = district.upazillas.map(u => u.name);
-            district.upazillas.forEach(upazilla => {
-                if (upazilla.sub_areas && upazilla.sub_areas.length > 0) {
-                    subAreas[upazilla.name] = upazilla.sub_areas;
-                }
+        locationData.divisions.forEach(division => {
+            nextDistricts[division.name] = division.districts.map(d => d.name);
+            division.districts.forEach(district => {
+                nextAreas[district.name] = district.upazillas.map(u => u.name);
+                district.upazillas.forEach(upazilla => {
+                    if (upazilla.sub_areas && upazilla.sub_areas.length > 0) {
+                        nextSubAreas[upazilla.name] = upazilla.sub_areas;
+                    }
+                });
             });
         });
-    });
+
+        return {
+            divisions: nextDivisions,
+            districts: nextDistricts,
+            areas: nextAreas,
+            subAreas: nextSubAreas,
+        };
+    }, []);
     const [level, setLevel] = useState(1); // 1 = division, 2 = district, 3 = upazilla, 4 = sub-area, 5 = specific area
     const [selectedDivision, setSelectedDivision] = useState(null);
     const [selectedDistrict, setSelectedDistrict] = useState(null);
@@ -85,7 +96,7 @@ const Places = ({ onLocationSelect }) => {
                 area: null
             });
         }
-    }, [onLocationSelect, selectedDivision, selectedDistrict]);
+    }, [onLocationSelect, selectedDivision, selectedDistrict, subAreas]);
 
     // Handle sub-area click
     const handleSubAreaClick = useCallback((subArea) => {
@@ -106,7 +117,7 @@ const Places = ({ onLocationSelect }) => {
                 area: null
             });
         }
-    }, [onLocationSelect, selectedDivision, selectedDistrict, selectedUpazilla]);
+    }, [onLocationSelect, selectedDivision, selectedDistrict, selectedUpazilla, subAreas]);
 
     // Handle specific area click (Level 5)
     const handleAreaClick = useCallback((area) => {
@@ -136,30 +147,6 @@ const Places = ({ onLocationSelect }) => {
         }
     }, [onLocationSelect]);
 
-    // Go back to previous level
-    const handleBack = useCallback(() => {
-        if (level === 5) {
-            setLevel(4);
-            setSelectedArea(null);
-        } else if (level === 4) {
-            setLevel(3);
-            setSelectedSubArea(null);
-            setSelectedArea(null);
-        } else if (level === 3) {
-            setLevel(2);
-            setSelectedUpazilla(null);
-            setSelectedSubArea(null);
-            setSelectedArea(null);
-        } else if (level === 2) {
-            setLevel(1);
-            setSelectedDivision(null);
-            setSelectedDistrict(null);
-            setSelectedUpazilla(null);
-            setSelectedSubArea(null);
-            setSelectedArea(null);
-        }
-    }, [level]);
-
     // Get current level items
     const getCurrentItems = () => {
         if (level === 1) return divisions;
@@ -172,11 +159,11 @@ const Places = ({ onLocationSelect }) => {
 
     // Get current level label
     const getLevelLabel = () => {
-        if (level === 1) return 'Division';
-        if (level === 2) return `District - ${selectedDivision}`;
-        if (level === 3) return `Upazilla - ${selectedDistrict}`;
-        if (level === 4) return `Sub Area - ${selectedUpazilla}`;
-        if (level === 5) return `Area - ${selectedSubArea}`;
+        if (level === 1) return t('listing.places.division');
+        if (level === 2) return t('listing.places.district', { name: tv('divisions', selectedDivision) });
+        if (level === 3) return t('listing.places.upazilla', { name: selectedDistrict });
+        if (level === 4) return t('listing.places.subArea', { name: selectedUpazilla });
+        if (level === 5) return t('listing.places.area', { name: selectedSubArea });
         return '';
     };
 
@@ -188,18 +175,18 @@ const Places = ({ onLocationSelect }) => {
             <div className='flex items-center gap-2 mb-4 px-4 md:px-0 flex-wrap'>
                 <button
                     onClick={handleReset}
-                    className='text-sm text-[#1E73B8] hover:text-[#1665a0] font-medium'
+                    className='text-sm text-brand hover:text-brand-hover font-medium'
                 >
-                    All Locations
+                    {t('listing.places.allLocations')}
                 </button>
                 {selectedDivision && (
                     <>
                         <span className='text-gray-400'>/</span>
                         <button
                             onClick={() => setLevel(1)}
-                            className={`text-sm font-medium ${level === 1 ? 'text-[#1E73B8]' : 'text-gray-600 hover:text-[#1E73B8]'}`}
+                            className={`text-sm font-medium ${level === 1 ? 'text-brand' : 'text-gray-600 hover:text-brand'}`}
                         >
-                            {selectedDivision}
+                            {tv('divisions', selectedDivision)}
                         </button>
                     </>
                 )}
@@ -208,7 +195,7 @@ const Places = ({ onLocationSelect }) => {
                         <span className='text-gray-400'>/</span>
                         <button
                             onClick={() => setLevel(2)}
-                            className={`text-sm font-medium ${level === 2 ? 'text-[#1E73B8]' : 'text-gray-600 hover:text-[#1E73B8]'}`}
+                            className={`text-sm font-medium ${level === 2 ? 'text-brand' : 'text-gray-600 hover:text-brand'}`}
                         >
                             {selectedDistrict}
                         </button>
@@ -219,7 +206,7 @@ const Places = ({ onLocationSelect }) => {
                         <span className='text-gray-400'>/</span>
                         <button
                             onClick={() => setLevel(3)}
-                            className={`text-sm font-medium ${level === 3 ? 'text-[#1E73B8]' : 'text-gray-600 hover:text-[#1E73B8]'}`}
+                            className={`text-sm font-medium ${level === 3 ? 'text-brand' : 'text-gray-600 hover:text-brand'}`}
                         >
                             {selectedUpazilla}
                         </button>
@@ -260,11 +247,11 @@ const Places = ({ onLocationSelect }) => {
                             }}
                             className={`px-5 py-2 rounded-full font-medium transition-all duration-300 ${
                                 isSelected
-                                    ? 'bg-[#1E73B8] text-white shadow-md'
-                                    : 'bg-white text-gray-600 border border-gray-200 hover:border-[#1E73B8] hover:text-[#1E73B8]'
+                                    ? 'bg-brand text-white shadow-md'
+                                    : 'bg-white text-gray-600 border border-gray-200 hover:border-brand hover:text-brand'
                             }`}
                         >
-                            {item}
+                            {level === 1 ? tv('divisions', item) : item}
                         </button>
                     );
                 })}
@@ -290,11 +277,11 @@ const Places = ({ onLocationSelect }) => {
                             }}
                             className={`px-5 py-2 rounded-full font-medium transition-all duration-300 flex-shrink-0 whitespace-nowrap ${
                                 isSelected
-                                    ? 'bg-[#1E73B8] text-white shadow-md'
-                                    : 'bg-white text-gray-600 border border-gray-200 hover:border-[#1E73B8] hover:text-[#1E73B8]'
+                                    ? 'bg-brand text-white shadow-md'
+                                    : 'bg-white text-gray-600 border border-gray-200 hover:border-brand hover:text-brand'
                             }`}
                         >
-                            {item}
+                            {level === 1 ? tv('divisions', item) : item}
                         </button>
                     );
                 })}

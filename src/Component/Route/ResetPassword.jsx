@@ -1,18 +1,56 @@
-import React, { useState, useEffect } from 'react';
-import { Link, useNavigate, useLocation } from 'react-router-dom';
+import React, { useState, useEffect, useRef } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { resetPassword } from '../../services/authService';
 import { supabase } from '../../services/supabaseClient';
+import { buildDashboardHref } from '../../lib/routePaths';
+import { useLanguage } from '../../i18n/useLanguage';
+import LanguageToggle from '../../components/LanguageToggle.jsx';
+import PasswordInput from './PasswordInput.jsx';
 import './Login.css';
 
+// GoTrue reports a bad recovery link by redirecting back with
+// #error=access_denied&error_code=otp_expired&error_description=...
+// supabase-js leaves that hash in place, so we read it ourselves.
+const readRecoveryParams = () => {
+    const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+    const searchParams = new URLSearchParams(window.location.search);
+    const pick = (key) => hashParams.get(key) || searchParams.get(key);
+
+    return {
+        error: pick('error'),
+        errorCode: pick('error_code'),
+        errorDescription: pick('error_description'),
+        accessToken: pick('access_token'),
+        refreshToken: pick('refresh_token'),
+        type: pick('type'),
+    };
+};
+
 const ResetPassword = () => {
+    const { t } = useLanguage();
     const navigate = useNavigate();
-    const location = useLocation();
     const [isLoading, setIsLoading] = useState(false);
     const [successMessage, setSuccessMessage] = useState('');
     const [errorMessage, setErrorMessage] = useState('');
+    // Translation key for errors raised while verifying the recovery session,
+    // so the message follows the active language without re-running the check.
+    const [errorKey, setErrorKey] = useState('');
     const [isRecoveryMode, setIsRecoveryMode] = useState(false);
     const [isCheckingSession, setIsCheckingSession] = useState(true);
+    const isMountedRef = useRef(true);
+    const redirectTimerRef = useRef(null);
+
+    // Cleanup on unmount
+    useEffect(() => {
+        isMountedRef.current = true;
+        return () => {
+            isMountedRef.current = false;
+            if (redirectTimerRef.current) {
+                clearTimeout(redirectTimerRef.current);
+            }
+        };
+    }, []);
 
     const {
         register,
@@ -23,122 +61,108 @@ const ResetPassword = () => {
 
     const newPassword = watch('newPassword');
 
-    // Check if we're in password recovery mode on component mount
+    // Work out whether this page was opened from a valid recovery link.
+    // Runs once on mount and reads window.location directly: the router shim's
+    // location.hash is empty on the first render, and supabase-js (detectSessionInUrl)
+    // may already have consumed a valid token hash by the time this effect runs.
     useEffect(() => {
+        if (typeof window === 'undefined') {
+            return undefined;
+        }
+
+        // The client emits PASSWORD_RECOVERY (or SIGNED_IN) once it has turned the
+        // link's tokens into a session. Listening covers the case where that happens
+        // after the checks below have already run.
+        const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+            if (!isMountedRef.current || !session) return;
+            if (event === 'PASSWORD_RECOVERY' || event === 'SIGNED_IN') {
+                setErrorKey('');
+                setIsRecoveryMode(true);
+                setIsCheckingSession(false);
+            }
+        });
+
         const checkRecoverySession = async () => {
             try {
-                console.log('🔍 Checking for password recovery session...');
-                console.log('📍 Current URL:', window.location.href);
-                console.log('📍 Hash:', location.hash);
-                console.log('📍 Search:', location.search);
+                const params = readRecoveryParams();
 
-                // Parse URL hash for recovery tokens (Supabase puts tokens in hash)
-                const hash = location.hash.substring(1); // Remove the #
-                const hashParams = new URLSearchParams(hash);
-
-                const accessToken = hashParams.get('access_token');
-                const refreshToken = hashParams.get('refresh_token');
-                const type = hashParams.get('type');
-
-                console.log('📋 Hash Params:', {
-                    hasAccessToken: !!accessToken,
-                    hasRefreshToken: !!refreshToken,
-                    type: type,
-                    hash: hash.substring(0, 100) // First 100 chars
-                });
-
-                // Method 1: Check for tokens in hash (normal Supabase flow)
-                if (accessToken && refreshToken && type === 'recovery') {
-                    console.log('✅ Recovery link detected in hash!');
-
-                    // Set the session using the tokens from the URL
-                    const { data: sessionData, error: sessionError } = await supabase.auth.setSession({
-                        access_token: accessToken,
-                        refresh_token: refreshToken,
-                    });
-
-                    if (sessionError) {
-                        console.error('❌ Session error:', sessionError);
-                        setErrorMessage(
-                            'Invalid or expired reset link. The link may have been used already or has expired (links expire in 1 hour). Please request a new password reset.'
+                // 1. GoTrue rejected the link (expired, already used, malformed).
+                if (params.error || params.errorCode || params.errorDescription) {
+                    window.history.replaceState(window.history.state, '', window.location.pathname);
+                    if (isMountedRef.current) {
+                        setErrorKey(
+                            params.errorCode === 'otp_expired'
+                                ? 'auth.reset.errors.invalidLinkExpired'
+                                : 'auth.reset.errors.invalidLink'
                         );
-                        return;
                     }
-
-                    console.log('✅ Session set successfully:', sessionData.session?.user?.email);
-                    setIsRecoveryMode(true);
                     return;
                 }
 
-                // Method 2: Check for tokens in query params (fallback for some mobile browsers)
-                const searchParams = new URLSearchParams(location.search);
-                const queryAccessToken = searchParams.get('access_token');
-                const queryRefreshToken = searchParams.get('refresh_token');
-                const queryType = searchParams.get('type');
-
-                if (queryAccessToken && queryRefreshToken && queryType === 'recovery') {
-                    console.log('✅ Recovery link detected in query params (mobile fallback)!');
-
-                    const { data: sessionData, error: sessionError } = await supabase.auth.setSession({
-                        access_token: queryAccessToken,
-                        refresh_token: queryRefreshToken,
+                // 2. Tokens still in the URL (hash normally; query on some mobile browsers).
+                if (params.accessToken && params.refreshToken && params.type === 'recovery') {
+                    const { error: sessionError } = await supabase.auth.setSession({
+                        access_token: params.accessToken,
+                        refresh_token: params.refreshToken,
                     });
 
                     if (sessionError) {
-                        console.error('❌ Session error:', sessionError);
-                        setErrorMessage('Invalid or expired reset link. Please request a new password reset.');
+                        console.error('Password recovery session error:', sessionError);
+                        if (isMountedRef.current) {
+                            setErrorKey('auth.reset.errors.invalidLinkExpired');
+                        }
                         return;
                     }
 
-                    console.log('✅ Session set successfully:', sessionData.session?.user?.email);
-                    setIsRecoveryMode(true);
+                    if (isMountedRef.current) {
+                        setIsRecoveryMode(true);
+                    }
                     return;
                 }
 
-                // Method 3: Check if user is already logged in (allow password change)
-                console.log('📧 Checking for existing session...');
+                // 3. supabase-js already exchanged the link for a session (or the user is
+                //    logged in). getSession() waits for that URL detection to finish.
                 const { data: { session } } = await supabase.auth.getSession();
 
                 if (session) {
-                    console.log('✅ User logged in:', session.user?.email);
-                    setIsRecoveryMode(true);
+                    if (isMountedRef.current) {
+                        setIsRecoveryMode(true);
+                    }
                     return;
                 }
 
-                // No valid recovery method found
-                console.warn('❌ No recovery session found');
-                console.warn('Full URL details:', {
-                    href: window.location.href,
-                    hash: location.hash,
-                    search: location.search,
-                    pathname: location.pathname
-                });
-
-                setErrorMessage(
-                    'Invalid or expired password reset link. Please request a new password reset.'
-                );
-
+                if (isMountedRef.current) {
+                    setErrorKey('auth.reset.errors.invalidResetLink');
+                }
             } catch (error) {
-                console.error('❌ Error checking recovery session:', error);
-                setErrorMessage(
-                    'Failed to verify reset link. Please request a new password reset.'
-                );
+                console.error('Error checking recovery session:', error);
+                if (isMountedRef.current) {
+                    setErrorKey('auth.reset.errors.verifyFailed');
+                }
             } finally {
-                setIsCheckingSession(false);
+                if (isMountedRef.current) {
+                    setIsCheckingSession(false);
+                }
             }
         };
 
         checkRecoverySession();
-    }, [location.hash, location.search]);
+
+        return () => {
+            subscription.unsubscribe();
+        };
+    }, []);
 
     const onSubmit = async (data) => {
         // Prevent submission if not in recovery mode
         if (!isRecoveryMode) {
-            setErrorMessage('Invalid password reset session. Please request a new reset link.');
+            setErrorKey('');
+            setErrorMessage(t('auth.reset.errors.invalidSession'));
             return;
         }
 
         setIsLoading(true);
+        setErrorKey('');
         setErrorMessage('');
         setSuccessMessage('');
 
@@ -146,22 +170,34 @@ const ResetPassword = () => {
             const result = await resetPassword(data.newPassword);
 
             if (result.success) {
-                setSuccessMessage(result.message);
+                if (isMountedRef.current) {
+                    setSuccessMessage(t('auth.reset.success'));
+                }
 
-                // Redirect to login after 1.5 seconds
-                setTimeout(() => {
-                    navigate('/login?reset=success', { replace: true });
+                // The recovery session is still active, so continue to the dashboard.
+                redirectTimerRef.current = setTimeout(() => {
+                    if (isMountedRef.current) {
+                        navigate(buildDashboardHref(), { replace: true });
+                    }
                 }, 1500);
             } else {
-                setErrorMessage(result.error);
+                if (isMountedRef.current) {
+                    setErrorMessage(result.error);
+                }
             }
         } catch (error) {
-            setErrorMessage('Failed to reset password. Please try again.');
+            if (isMountedRef.current) {
+                setErrorMessage(t('auth.reset.errors.resetFailed'));
+            }
             console.error('Password reset error:', error);
         } finally {
-            setIsLoading(false);
+            if (isMountedRef.current) {
+                setIsLoading(false);
+            }
         }
     };
+
+    const resolvedErrorMessage = errorKey ? t(errorKey) : errorMessage;
 
     // Show loading state while checking session
     if (isCheckingSession) {
@@ -188,15 +224,18 @@ const ResetPassword = () => {
                 </div>
 
                 {/* Geometric Shapes */}
-                <div className='absolute top-20 right-10 w-20 h-20 border-4 border-[#1E73B8] opacity-20 rotate-45 animate-spin-slow'></div>
-                <div className='absolute bottom-32 left-16 w-16 h-16 bg-[#1E73B8] opacity-10 rounded-full animate-pulse-slow'></div>
+                <div className='absolute top-20 right-10 w-20 h-20 border-4 border-brand opacity-20 rotate-45 animate-spin-slow'></div>
+                <div className='absolute bottom-32 left-16 w-16 h-16 bg-brand opacity-10 rounded-full animate-pulse-slow'></div>
                 <div className='absolute top-1/3 left-1/4 w-12 h-12 border-4 border-[#42a5f5] opacity-15 animate-bounce-slow'></div>
 
                 <div className='auth-form-shell'>
                     <div className='auth-card login-card-border text-sm'>
-                        <p className='auth-title'>Verifying Reset Link...</p>
+                        <div className='flex w-full justify-end'>
+                            <LanguageToggle size='sm' />
+                        </div>
+                        <p className='auth-title'>{t('auth.reset.verifying')}</p>
                         <div className='w-full flex justify-center py-8'>
-                            <div className='animate-spin rounded-full h-12 w-12 border-b-2 border-[#1E73B8]'></div>
+                            <div className='animate-spin rounded-full h-12 w-12 border-b-2 border-brand'></div>
                         </div>
                     </div>
                 </div>
@@ -227,28 +266,31 @@ const ResetPassword = () => {
             </div>
 
             {/* Geometric Shapes */}
-            <div className='absolute top-20 right-10 w-20 h-20 border-4 border-[#1E73B8] opacity-20 rotate-45 animate-spin-slow'></div>
-            <div className='absolute bottom-32 left-16 w-16 h-16 bg-[#1E73B8] opacity-10 rounded-full animate-pulse-slow'></div>
+            <div className='absolute top-20 right-10 w-20 h-20 border-4 border-brand opacity-20 rotate-45 animate-spin-slow'></div>
+            <div className='absolute bottom-32 left-16 w-16 h-16 bg-brand opacity-10 rounded-full animate-pulse-slow'></div>
             <div className='absolute top-1/3 left-1/4 w-12 h-12 border-4 border-[#42a5f5] opacity-15 animate-bounce-slow'></div>
 
             <form onSubmit={handleSubmit(onSubmit)} className='auth-form-shell'>
                 <div className='auth-card login-card-border text-sm'>
-                    <p className='auth-title'>Reset Password</p>
+                    <div className='flex w-full justify-end'>
+                        <LanguageToggle size='sm' />
+                    </div>
+                    <h1 className='auth-title'>{t('auth.reset.title')}</h1>
                 <p className='auth-subtitle'>
-                    Enter your new password below.
+                    {t('auth.reset.subtitle')}
                 </p>
 
                 {/* Error Message */}
-                {errorMessage && (
-                    <div className='auth-message auth-message-error'>
-                        <p className='font-medium'>Error</p>
-                        <p className='text-xs mt-1'>{errorMessage}</p>
+                {resolvedErrorMessage && (
+                    <div role='alert' className='auth-message auth-message-error'>
+                        <p className='font-medium'>{t('auth.reset.errorTitle')}</p>
+                        <p className='text-xs mt-1'>{resolvedErrorMessage}</p>
                         {!isRecoveryMode && (
                             <Link
                                 to='/forgot-password'
                                 className='text-xs underline mt-2 inline-block hover:text-red-900'
                             >
-                                Request a new reset link
+                                {t('auth.reset.requestNewLink')}
                             </Link>
                         )}
                     </div>
@@ -256,10 +298,10 @@ const ResetPassword = () => {
 
                 {/* Success Message */}
                 {successMessage && (
-                    <div className='auth-message auth-message-success'>
-                        <p className='font-medium'>Success!</p>
+                    <div role='status' className='auth-message auth-message-success'>
+                        <p className='font-medium'>{t('auth.reset.successTitle')}</p>
                         <p className='text-xs mt-1'>{successMessage}</p>
-                        <p className='text-xs mt-2'>Redirecting to login...</p>
+                        <p className='text-xs mt-2'>{t('auth.reset.redirecting')}</p>
                     </div>
                 )}
 
@@ -267,37 +309,43 @@ const ResetPassword = () => {
                 {isRecoveryMode && !successMessage && (
                     <>
                         <div className='w-full'>
-                            <p className='auth-label'>New Password</p>
-                            <input
-                                type="password"
-                                placeholder='Enter new password'
+                            <label htmlFor='reset-new-password' className='auth-label'>{t('auth.fields.newPassword')}</label>
+                            <PasswordInput
+                                id='reset-new-password'
+                                autoComplete='new-password'
+                                aria-invalid={errors.newPassword ? 'true' : undefined}
+                                aria-describedby={errors.newPassword ? 'reset-new-password-error' : undefined}
+                                placeholder={t('auth.placeholders.newPassword')}
                                 {...register("newPassword", {
-                                    required: "New password is required",
+                                    required: 'auth.validation.newPasswordRequired',
                                     minLength: {
                                         value: 6,
-                                        message: "Password must be at least 6 characters"
+                                        message: 'auth.validation.passwordMin'
                                     }
                                 })}
                                 className='auth-input my-2'
                                 disabled={isLoading}
                             />
-                            {errors.newPassword && <p className='text-red-700 text-xs'>{errors.newPassword.message}</p>}
+                            {errors.newPassword && <p id='reset-new-password-error' role='alert' className='text-red-700 text-xs'>{t(errors.newPassword.message)}</p>}
                         </div>
 
                         <div className='w-full'>
-                            <p className='auth-label'>Confirm New Password</p>
-                            <input
-                                type="password"
-                                placeholder='Confirm new password'
+                            <label htmlFor='reset-confirm-password' className='auth-label'>{t('auth.fields.confirmNewPassword')}</label>
+                            <PasswordInput
+                                id='reset-confirm-password'
+                                autoComplete='new-password'
+                                aria-invalid={errors.confirmPassword ? 'true' : undefined}
+                                aria-describedby={errors.confirmPassword ? 'reset-confirm-password-error' : undefined}
+                                placeholder={t('auth.placeholders.confirmNewPassword')}
                                 {...register("confirmPassword", {
-                                    required: "Please confirm your password",
+                                    required: 'auth.validation.confirmPasswordRequired',
                                     validate: (value) =>
-                                        value === newPassword || "Passwords do not match"
+                                        value === newPassword || 'auth.validation.passwordsMismatch'
                                 })}
                                 className='auth-input my-2'
                                 disabled={isLoading}
                             />
-                            {errors.confirmPassword && <p className='text-red-700 text-xs'>{errors.confirmPassword.message}</p>}
+                            {errors.confirmPassword && <p id='reset-confirm-password-error' role='alert' className='text-red-700 text-xs'>{t(errors.confirmPassword.message)}</p>}
                         </div>
 
                         <button
@@ -305,14 +353,14 @@ const ResetPassword = () => {
                             className='auth-submit disabled:cursor-not-allowed disabled:opacity-50'
                             disabled={isLoading}
                         >
-                            {isLoading ? "Resetting..." : "Reset Password"}
+                            {isLoading ? t('auth.reset.submitting') : t('auth.reset.submit')}
                         </button>
                     </>
                 )}
 
                 <div className='w-full text-center space-y-2'>
                     <p>
-                        Remember your password? <Link to='/login' className='text-[#1E73B8] font-medium cursor-pointer hover:underline'>Login</Link>
+                        {t('auth.reset.rememberPassword')} <Link to='/login' className='text-brand font-medium cursor-pointer hover:underline'>{t('auth.reset.loginLink')}</Link>
                     </p>
                 </div>
             </div>

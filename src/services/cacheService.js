@@ -8,20 +8,7 @@ const getStorageKey = (key) => `${CACHE_PREFIX}:${key}`
 
 const canUseStorage = () => typeof window !== 'undefined' && typeof localStorage !== 'undefined'
 
-const isDevEnvironment = () => process.env.NODE_ENV !== 'production'
-
-const logUserPanelCacheEvent = (event, cacheKey, details = null) => {
-  if (!isDevEnvironment()) {
-    return
-  }
-
-  if (details) {
-    console.info(`[user-panel-cache] ${event}`, cacheKey, details)
-    return
-  }
-
-  console.info(`[user-panel-cache] ${event}`, cacheKey)
-}
+const logUserPanelCacheEvent = () => {}
 
 const readStorageValue = (key) => {
   if (!canUseStorage() || !key) {
@@ -241,4 +228,56 @@ export const removeSnapshot = (key) => {
   }
 
   removeStorageValue(key)
+}
+
+export const removeSnapshotsByPrefix = (prefix) => {
+  if (!prefix || !canUseStorage()) {
+    return
+  }
+
+  const scopedPrefix = getStorageKey(prefix)
+  const keysToRemove = []
+
+  for (let index = 0; index < localStorage.length; index += 1) {
+    const storageKey = localStorage.key(index)
+    if (storageKey?.startsWith(scopedPrefix)) {
+      keysToRemove.push(storageKey)
+    }
+  }
+
+  keysToRemove.forEach((storageKey) => localStorage.removeItem(storageKey))
+}
+
+/**
+ * Keep only the `maxEntries` most recently saved snapshots under `prefix`. Search results write
+ * one snapshot per filter/page combination, which otherwise grows until localStorage is full.
+ */
+export const pruneSnapshotsByPrefix = (prefix, maxEntries = 30) => {
+  if (!prefix || !canUseStorage()) {
+    return
+  }
+
+  try {
+    const scopedPrefix = getStorageKey(prefix)
+    const entries = []
+
+    for (let index = 0; index < localStorage.length; index += 1) {
+      const storageKey = localStorage.key(index)
+      if (!storageKey || !storageKey.startsWith(scopedPrefix)) continue
+      let savedAt = 0
+      try {
+        savedAt = Number(JSON.parse(localStorage.getItem(storageKey) || '{}')?.savedAt) || 0
+      } catch {
+        savedAt = 0
+      }
+      entries.push({ storageKey, savedAt })
+    }
+
+    entries
+      .sort((left, right) => right.savedAt - left.savedAt)
+      .slice(maxEntries)
+      .forEach(({ storageKey }) => localStorage.removeItem(storageKey))
+  } catch {
+    // Storage unavailable (private mode, quota): nothing to prune.
+  }
 }

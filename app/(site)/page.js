@@ -1,10 +1,9 @@
-import { Suspense } from 'react'
-import HomeShellRouter from '../../components/app/HomeShellRouter.jsx'
+import HomePageRedirect from '../../components/app/HomePageRedirect.jsx'
+import { routeMetadata } from '../../src/lib/seo/siteMeta.js'
+
+export const metadata = routeMetadata('home')
 
 export default function HomePage() {
-  return (
-    <Suspense fallback={<div className="min-h-screen bg-gray-50" />}>
-      <HomeShellRouter />
-    </Suspense>
-  )
+  // Renders the home page and redirects legacy /?page=<name> links to their real routes.
+  return <HomePageRedirect />
 }

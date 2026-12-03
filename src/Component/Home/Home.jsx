@@ -1,35 +1,69 @@
  'use client'
 
-import React, { useContext, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
+import { useDeferredSearchParams } from '../../lib/useDeferredSearchParams.jsx';
 import { listcontext } from '../Route/Listprovaider';
 import CategoryFilterBar from './CategoryFilterBar';
-import Cover from './Cover';
+import CoverSkeleton from './CoverSkeleton';
 import DeferredSection from '../../components/DeferredSection';
-import JobFeedSection from '../../components/JobFeedSection';
 import { logCustomerSearch } from '../../services/searchHistoryService';
 import { getPublicJobFeedOrders } from '../../services/jobFeedService';
 import { HOME_CATEGORIES } from './categoryConfig';
 import { matchesKeywordSearch } from './propertySearchCore';
 import PropertyListingCard from '../../components/PropertyListingCard';
+import ListingCardSkeleton from '../../components/ListingCardSkeleton';
+import HomeHero from './HomeHero';
 import { matchesPropertyCategory } from '../../lib/propertyCategories';
-import { HOME_CHROME_SCROLL_EVENT } from '../../lib/homeScrollChrome';
+import { HOME_CHROME_SCROLL_EVENT, getNavHeight } from '../../lib/homeScrollChrome';
+import About from './About';
+import ArticlePreview from './ArticlePreview';
+import { getStoredUser } from '../../services/authService';
+import {
+    getSavedPropertyIds,
+    SAVED_PROPERTIES_BROWSER_EVENT,
+} from '../../services/userPanelService';
+import {
+    COMPARE_PROPERTIES_BROWSER_EVENT,
+    getComparedPropertyIds,
+} from '../../services/propertyCompareService';
+import AdsterraBanner from './Ads';
+import { buildCategoryPagePath } from '../../lib/seo/categoryPages.js';
+import { useLanguage } from '../../i18n/useLanguage';
 
-const About = dynamic(() => import('./About'));
-const Feedback = dynamic(() => import('./Feadback'));
+const Cover = dynamic(
+    () => import('./Cover').then((mod) => mod.default),
+    {
+        loading: () => <CoverSkeleton />,
+    }
+);
+const JobFeedSection = dynamic(
+    () => import('../../components/JobFeedSection').then((mod) => mod.default),
+    {
+        loading: () => <ContentSectionFallback height='260px' />,
+    }
+);
+const Feedback = dynamic(
+    () => import('./Feadback').then((mod) => mod.default),
+    {
+        // Own fallback so a cold chunk never suspends up to the page-level skeleton.
+        loading: () => <ContentSectionFallback height='280px' />,
+    }
+);
 
 const CategorySectionsFallback = () => (
-    <div className='bg-gray-50 min-h-[720px] py-12 animate-pulse'>
+    <div className='min-h-[720px] py-2' aria-hidden='true'>
         {HOME_CATEGORIES.map((category) => (
-            <div key={category} className='mb-12 space-y-4'>
-                <div className='flex items-center justify-between gap-4'>
-                    <div className='h-8 w-40 rounded-full bg-gray-200' />
-                    <div className='h-5 w-36 rounded-full bg-gray-200' />
+            <div key={category} className='mb-12 space-y-5'>
+                <div className='animate-pulse border-b border-line pb-4'>
+                    <div className='h-7 w-40 rounded-md bg-slate-200' />
+                    <div className='mt-2 h-4 w-48 rounded-md bg-slate-200' />
                 </div>
-                <div className='grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6'>
-                    {Array.from({ length: 8 }).map((_, index) => (
-                        <div key={`${category}-${index}`} className='h-64 rounded-2xl bg-gray-200' />
+                {/* Same grid and card proportions as the real section so content does not shift in. */}
+                <div className='grid grid-cols-1 gap-4 gap-y-6 min-[360px]:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6'>
+                    {Array.from({ length: 4 }).map((_, index) => (
+                        <ListingCardSkeleton key={`${category}-${index}`} />
                     ))}
                 </div>
             </div>
@@ -38,19 +72,21 @@ const CategorySectionsFallback = () => (
 );
 
 const ContentSectionFallback = ({ height = '320px' }) => (
-    <div className='py-12 animate-pulse'>
-        <div className='h-10 w-64 mx-auto rounded-full bg-gray-200 mb-4' />
-        <div className='h-5 w-80 max-w-full mx-auto rounded-full bg-gray-200 mb-10' />
-        <div className='rounded-3xl bg-gray-200' style={{ minHeight: height }} />
+    <div className='py-12 animate-pulse' aria-hidden='true'>
+        <div className='h-8 w-64 mx-auto rounded-md bg-slate-200 mb-4' />
+        <div className='h-4 w-80 max-w-full mx-auto rounded-md bg-slate-200 mb-10' />
+        <div className='rounded-[var(--radius-panel)] bg-slate-200' style={{ minHeight: height }} />
     </div>
 );
 
 const Home = () => {
-    const [resultCount, setResultCount] = useState(0);
+    const { t, tv } = useLanguage();
     const [jobFeedOrders, setJobFeedOrders] = useState([]);
     const [jobFeedLoading, setJobFeedLoading] = useState(true);
-    const [searchParams, setSearchParams] = useSearchParams();
-    const { isLoading, list } = useContext(listcontext);
+    // Deferred: the hero, H1 and sections render into the static HTML; ?search= arrives after hydration.
+    const [searchParams, searchParamsBridge] = useDeferredSearchParams();
+    const navigate = useNavigate();
+    const { isLoading, list, refreshProperties } = useContext(listcontext);
     const searchQuery = (searchParams.get('search') || '').trim();
     const lastLoggedSignatureRef = useRef('');
     const sectionRefs = useRef({});
@@ -60,6 +96,30 @@ const Home = () => {
     const [activeCategorySection, setActiveCategorySection] = useState(HOME_CATEGORIES[0]);
     const [isCategoryPinned, setIsCategoryPinned] = useState(false);
     const [isHomeNavVisible, setIsHomeNavVisible] = useState(true);
+    const [savedPropertyIds, setSavedPropertyIds] = useState([]);
+    const [comparedPropertyIds, setComparedPropertyIds] = useState([]);
+
+    // Use refs to track current state values for scroll handler (avoid stale closures)
+    const isCategoryPinnedRef = useRef(false);
+    const isHomeNavVisibleRef = useRef(true);
+    const isMountedRef = useRef(true);
+
+    useEffect(() => {
+        isMountedRef.current = true;
+
+        return () => {
+            isMountedRef.current = false;
+        };
+    }, []);
+
+    // Update refs whenever state changes
+    useEffect(() => {
+        isCategoryPinnedRef.current = isCategoryPinned;
+    }, [isCategoryPinned]);
+
+    useEffect(() => {
+        isHomeNavVisibleRef.current = isHomeNavVisible;
+    }, [isHomeNavVisible]);
 
     const categorySections = useMemo(() => (
         HOME_CATEGORIES.map((category) => {
@@ -73,47 +133,92 @@ const Home = () => {
 
     const hasActiveSearch = Boolean(searchQuery);
 
-    const searchSignature = useMemo(() => JSON.stringify({
-        searchQuery: searchQuery || null,
-        resultCount,
-    }), [resultCount, searchQuery]);
+    // Calculate result count directly from categorySections - no separate state needed
+    const resultCount = useMemo(() =>
+        categorySections.reduce((total, section) => total + section.items.length, 0),
+        [categorySections]
+    );
+
+    // Simple search signature for logging - only depends on searchQuery, not resultCount
+    const searchSignature = useMemo(() =>
+        searchQuery || null,
+        [searchQuery]
+    );
 
     useEffect(() => {
-        let isMounted = true;
-
         const loadJobFeedOrders = async () => {
             setJobFeedLoading(true);
-            const { data } = await getPublicJobFeedOrders();
 
-            if (isMounted) {
-                setJobFeedOrders(data || []);
-                setJobFeedLoading(false);
+            try {
+                const { data } = await getPublicJobFeedOrders();
+
+                if (isMountedRef.current) {
+                    setJobFeedOrders(data || []);
+                }
+            } finally {
+                if (isMountedRef.current) {
+                    setJobFeedLoading(false);
+                }
             }
         };
 
         loadJobFeedOrders();
 
-        return () => {
-            isMounted = false;
-        };
     }, []);
 
     useEffect(() => {
-        setResultCount(categorySections.reduce((total, section) => total + section.items.length, 0));
-    }, [categorySections]);
+        const syncSavedProperties = async () => {
+            const propertyIds = await getSavedPropertyIds(getStoredUser()?.id || null);
 
+            if (isMountedRef.current) {
+                setSavedPropertyIds(propertyIds);
+            }
+        };
+
+        const syncComparedProperties = () => {
+            if (isMountedRef.current) {
+                setComparedPropertyIds(getComparedPropertyIds());
+            }
+        };
+
+        syncComparedProperties();
+        void syncSavedProperties();
+
+        window.addEventListener(SAVED_PROPERTIES_BROWSER_EVENT, syncSavedProperties);
+        window.addEventListener(COMPARE_PROPERTIES_BROWSER_EVENT, syncComparedProperties);
+        window.addEventListener('storage', syncSavedProperties);
+        window.addEventListener('storage', syncComparedProperties);
+        window.addEventListener('userLogin', syncSavedProperties);
+        window.addEventListener('userLogout', syncSavedProperties);
+
+        return () => {
+            window.removeEventListener(SAVED_PROPERTIES_BROWSER_EVENT, syncSavedProperties);
+            window.removeEventListener(COMPARE_PROPERTIES_BROWSER_EVENT, syncComparedProperties);
+            window.removeEventListener('storage', syncSavedProperties);
+            window.removeEventListener('storage', syncComparedProperties);
+            window.removeEventListener('userLogin', syncSavedProperties);
+            window.removeEventListener('userLogout', syncSavedProperties);
+        };
+    }, []);
+
+    // Only update activeCategorySection when categorySections changes, not when activeCategorySection changes
     useEffect(() => {
         if (!categorySections.length) {
             return;
         }
 
-        if (!categorySections.some((section) => section.category === activeCategorySection)) {
-            setActiveCategorySection(categorySections[0].category);
-        }
-    }, [activeCategorySection, categorySections]);
+        // Only update if the current activeCategorySection is no longer valid
+        setActiveCategorySection((currentCategory) => (
+            categorySections.some((section) => section.category === currentCategory)
+                ? currentCategory
+                : categorySections[0].category
+        ));
+    }, [categorySections]);
 
+    // Simplified search logging - only depends on searchQuery and loading state
+    // resultCount is read directly inside the effect, not a dependency
     useEffect(() => {
-        if (isLoading || resultCount === null || !hasActiveSearch) {
+        if (isLoading || !hasActiveSearch) {
             return;
         }
 
@@ -143,20 +248,35 @@ const Home = () => {
             return undefined;
         }
 
-        const getNavbarOffset = () => (window.innerWidth >= 768 ? 118 : 72);
+        const getNavbarOffset = () => getNavHeight();
+
+        // Use refs to track current state and avoid unnecessary setState calls
+        let rafId = null;
 
         const syncHomeChrome = () => {
-            const sentinelTop = stickySentinelRef.current?.getBoundingClientRect().top ?? Number.POSITIVE_INFINITY;
-            const scrollY = window.scrollY || 0;
-            const navbarOffset = getNavbarOffset();
-            const pinned = sentinelTop <= navbarOffset;
-            const delta = scrollY - lastScrollYRef.current;
+            // Cancel any pending RAF to avoid stacking updates
+            if (rafId !== null) {
+                cancelAnimationFrame(rafId);
+            }
 
-            setIsCategoryPinned((currentPinned) => (currentPinned === pinned ? currentPinned : pinned));
+            rafId = requestAnimationFrame(() => {
+                const sentinelTop = stickySentinelRef.current?.getBoundingClientRect().top ?? Number.POSITIVE_INFINITY;
+                const scrollY = window.scrollY || 0;
+                const navbarOffset = getNavbarOffset();
+                const pinned = sentinelTop <= navbarOffset;
+                const delta = scrollY - lastScrollYRef.current;
 
-            setIsHomeNavVisible((currentVisible) => {
-                let nextVisible = currentVisible;
+                // Read current state from refs to avoid stale closures
+                const wasPinned = isCategoryPinnedRef.current;
+                const wasVisible = isHomeNavVisibleRef.current;
 
+                // Only update if pinned state actually changed
+                if (wasPinned !== pinned) {
+                    setIsCategoryPinned(pinned);
+                }
+
+                // Calculate next visibility state
+                let nextVisible = wasVisible;
                 if (!pinned || scrollY <= 16) {
                     nextVisible = true;
                 } else if (delta > 4) {
@@ -165,10 +285,14 @@ const Home = () => {
                     nextVisible = true;
                 }
 
-                return nextVisible;
-            });
+                // Only update if visibility actually changed
+                if (wasVisible !== nextVisible) {
+                    setIsHomeNavVisible(nextVisible);
+                }
 
-            lastScrollYRef.current = scrollY;
+                lastScrollYRef.current = scrollY;
+                rafId = null;
+            });
         };
 
         lastScrollYRef.current = window.scrollY || 0;
@@ -180,6 +304,9 @@ const Home = () => {
         return () => {
             window.removeEventListener('scroll', syncHomeChrome);
             window.removeEventListener('resize', syncHomeChrome);
+            if (rafId !== null) {
+                cancelAnimationFrame(rafId);
+            }
             window.dispatchEvent(
                 new CustomEvent(HOME_CHROME_SCROLL_EVENT, {
                     detail: {
@@ -196,6 +323,7 @@ const Home = () => {
             return;
         }
 
+        // Always dispatch current state to Navber
         window.dispatchEvent(
             new CustomEvent(HOME_CHROME_SCROLL_EVENT, {
                 detail: {
@@ -204,9 +332,10 @@ const Home = () => {
                 },
             })
         );
+
     }, [isCategoryPinned, isHomeNavVisible]);
 
-    const handleCategoryJump = (category) => {
+    const handleCategoryJump = useCallback((category) => {
         setActiveCategorySection(category);
 
         const targetSection = sectionRefs.current[category];
@@ -217,42 +346,53 @@ const Home = () => {
         const stickyBarHeight = stickyBarRef.current?.getBoundingClientRect().height || 0;
         const navbarOffset = isCategoryPinned && !isHomeNavVisible
             ? 0
-            : (window.innerWidth >= 768 ? 118 : 72);
+            : getNavHeight();
         const topOffset = navbarOffset + stickyBarHeight + 24;
         const targetTop = targetSection.getBoundingClientRect().top + window.scrollY - topOffset;
         window.scrollTo({ top: targetTop, behavior: 'smooth' });
-    };
+    }, [isCategoryPinned, isHomeNavVisible]);
 
-    const clearSearch = () => {
+    const clearSearch = useCallback(() => {
         const nextSearchParams = new URLSearchParams(searchParams.toString());
         nextSearchParams.delete('search');
-        setSearchParams(nextSearchParams);
-    };
+        const query = nextSearchParams.toString();
+        navigate(query ? `/?${query}` : '/', { replace: true });
+    }, [navigate, searchParams]);
+
+    const handleSavedPropertiesChange = useCallback((propertyIds) => {
+        if (Array.isArray(propertyIds)) {
+            setSavedPropertyIds(propertyIds);
+        }
+    }, []);
+
+    const handleComparedPropertiesChange = useCallback((propertyIds) => {
+        if (Array.isArray(propertyIds)) {
+            setComparedPropertyIds(propertyIds);
+        }
+    }, []);
 
     return (
-        <div className='site-shell-wide min-h-screen bg-gray-50 py-6 md:py-8'>
+        <div className='site-shell site-shell-full min-h-screen pb-5 pt-2 md:pb-6 md:pt-3 lg:px-25'>
+            {searchParamsBridge}
             <div ref={stickySentinelRef} className='h-0 w-full' aria-hidden='true' />
             <div
                 ref={stickyBarRef}
-                className={`sticky z-40 -mx-4 mb-6 border-b border-gray-200/80 bg-gray-50/95 px-4 py-3 backdrop-blur transition-[top] duration-300 sm:-mx-5 sm:px-5 lg:-mx-8 lg:px-8 ${
+                className={`site-shell-bleed sticky z-40 mb-6 border-b border-line/80 bg-canvas/95 py-2.5 backdrop-blur transition-[top] duration-300 ${
                     isCategoryPinned && !isHomeNavVisible
                         ? 'top-0'
-                        : 'top-[72px] md:top-[118px]'
-                } xl:mx-0 xl:px-0`}
+                        : 'top-[var(--nav-h)]'
+                }`}
             >
                 <CategoryFilterBar
                     selectedCategory={activeCategorySection}
                     onCategorySelect={handleCategoryJump}
+                    mode='jump'
                 />
             </div>
 
-            <div className='mb-10 md:mb-12'>
+            <div className='mb-12 space-y-6 md:mb-16'>
                 <Cover />
-                <div className='px-2 pt-6 text-center'>
-                    <p className='text-xs font-bold uppercase tracking-[0.32em] text-gray-900 sm:text-sm md:text-base'>
-                        NEW TOLET - Find Homes Smartly
-                    </p>
-                </div>
+                <HomeHero />
             </div>
 
             <DeferredSection
@@ -270,12 +410,13 @@ const Home = () => {
                             Browse the newest approved property listings curated across the latest categories.
                         </p> */}
                         {searchQuery && (
-                            <div className='mt-5 inline-flex max-w-full flex-wrap items-center justify-center gap-2 rounded-full bg-gray-900 px-4 py-2 text-white'>
-                                <span className='text-sm'>Search: {searchQuery}</span>
+                            <div className='mb-6 inline-flex max-w-full flex-wrap items-center justify-center gap-1 rounded-full bg-ink py-1 pl-4 pr-1 text-white'>
+                                <span className='text-sm'>{t('home.searchBadge', { query: searchQuery })}</span>
                                 <button
+                                    type='button'
                                     onClick={clearSearch}
-                                    className='font-bold text-white/80 hover:text-white'
-                                    aria-label='Clear search'
+                                    className='flex h-9 w-9 items-center justify-center rounded-full text-white/80 hover:bg-white/15 hover:text-white'
+                                    aria-label={t('home.clearSearch')}
                                 >
                                     &times;
                                 </button>
@@ -283,48 +424,76 @@ const Home = () => {
                         )}
                     </div>
 
-                    {categorySections.length === 0 ? (
-                        <div className='rounded-3xl border border-dashed border-gray-300 bg-white px-6 py-16 text-center'>
-                            <p className='text-lg font-semibold text-gray-700'>No category listings found</p>
-                            <p className='mt-2 text-sm text-gray-500'>Try a different search term to browse more properties.</p>
+                    {categorySections.length === 0 && isLoading ? (
+                        <CategorySectionsFallback />
+                    ) : categorySections.length === 0 ? (
+                        <div role='status' className='rounded-[var(--radius-panel)] border border-dashed border-line bg-canvas px-6 py-14 text-center'>
+                            <p className='text-lg font-semibold text-ink'>{t('home.noCategoryListings')}</p>
+                            <p className='mt-2 text-caption text-muted'>{t('home.noCategoryListingsHint')}</p>
+                            {typeof refreshProperties === 'function' ? (
+                                <button type='button' onClick={refreshProperties} className='ui-btn ui-btn-secondary ui-btn-sm mt-5'>
+                                    {t('common.retry')}
+                                </button>
+                            ) : null}
                         </div>
                     ) : (
-                        <div className='space-y-12 md:space-y-14'>
+                        <div className='space-y-12 md:space-y-16'>
                             {categorySections.map(({ category, items }) => (
                                 <section
                                     key={category}
                                     ref={(element) => {
                                         sectionRefs.current[category] = element;
                                     }}
-                                    className='scroll-mt-[220px] space-y-5'
+                                    className='scroll-mt-[calc(var(--nav-h)+5.5rem)] space-y-5'
                                 >
-                                    <div className='flex flex-col gap-4 border-b border-gray-200 pb-4 sm:flex-row sm:items-center sm:justify-between'>
+                                    <div className='flex flex-wrap items-end justify-between gap-3 border-b border-line pb-4'>
                                         <div>
-                                            <h2 className='text-xl font-bold text-gray-800 md:text-[1.8rem]'>{category}</h2>
-                                            <p className='text-sm leading-6 text-gray-500'>Top {items.length} featured {category.toLowerCase()} listings.</p>
+                                            <h2 className='text-2xl font-bold leading-8 text-ink md:text-[26px]'>{tv('categories', category)}</h2>
+                                            <p className='mt-0.5 text-caption text-muted'>{t('home.categorySummary', { count: items.length, category: tv('categories', category).toLowerCase() })}</p>
                                         </div>
                                         <Link
-                                            to={`/propertylist2?category=${encodeURIComponent(category)}`}
-                                            className='site-button-secondary text-sm'
+                                            to={buildCategoryPagePath(category)}
+                                            className='ui-btn ui-btn-ghost ui-btn-sm -mr-2 hidden text-brand sm:inline-flex'
                                         >
-                                            See more {category.toLowerCase()} property
+                                            {t('home.seeMoreCategory', { category: tv('categories', category).toLowerCase() })}
                                         </Link>
                                     </div>
 
-                                    <div className='grid grid-cols-2 gap-4 gap-y-6 min-[480px]:grid-cols-2 md:grid-cols-3 xl:grid-cols-4'>
+                                    <div className='grid grid-cols-1 gap-4 gap-y-6 min-[360px]:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6'>
                                         {items.map((item, index) => (
                                             <PropertyListingCard
                                                 key={item.id || `${category}-${index}`}
                                                 item={item}
                                                 index={index}
+                                                savedPropertyIds={savedPropertyIds}
+                                                comparedPropertyIds={comparedPropertyIds}
+                                                onSavedPropertiesChange={handleSavedPropertiesChange}
+                                                onComparedPropertiesChange={handleComparedPropertiesChange}
                                             />
                                         ))}
+                                    </div>
+
+                                    <div className='flex justify-center pt-1 sm:hidden'>
+                                        <Link
+                                            to={buildCategoryPagePath(category)}
+                                            className='ui-btn ui-btn-secondary ui-btn-sm'
+                                        >
+                                            {t('home.seeMoreCategory', { category: tv('categories', category).toLowerCase() })}
+                                        </Link>
                                     </div>
                                 </section>
                             ))}
                         </div>
                     )}
                 </section>
+            </DeferredSection>
+
+            <DeferredSection
+                className='px-0 md:px-4 xl:px-8'
+                fallback={<ContentSectionFallback height='300px' />}
+                rootMargin='0px 0px 120px 0px'
+            >
+                <ArticlePreview />
             </DeferredSection>
 
             <JobFeedSection orders={jobFeedOrders} isLoading={jobFeedLoading} />
@@ -336,6 +505,14 @@ const Home = () => {
             >
                 <About />
             </DeferredSection>
+             <DeferredSection
+                className='px-0  md:px-4 xl:px-8'
+                fallback={<ContentSectionFallback height='180px' />}
+                rootMargin='0px 0px 120px 0px'
+                mountAfterMs={null}
+            >
+                <AdsterraBanner></AdsterraBanner>
+            </DeferredSection>
 
             <DeferredSection
                 className='px-0 pb-10 md:px-4 xl:px-8'
@@ -343,6 +520,14 @@ const Home = () => {
                 rootMargin='0px 0px 120px 0px'
             >
                 <Feedback />
+            </DeferredSection>
+             <DeferredSection
+                className='px-0  md:px-4 xl:px-8'
+                fallback={<ContentSectionFallback height='180px' />}
+                rootMargin='0px 0px 120px 0px'
+                mountAfterMs={null}
+            >
+                <AdsterraBanner></AdsterraBanner>
             </DeferredSection>
         </div>
     );

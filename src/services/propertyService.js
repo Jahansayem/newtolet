@@ -1,4 +1,4 @@
-import { supabase } from './supabaseClient'
+import { isRecoverableSupabaseError, supabase } from './supabaseClient'
 import {
   buildUserPanelCacheKey,
   invalidateUserPanelCache,
@@ -15,7 +15,9 @@ import {
 } from './imageUploadService'
 import { hasUnlockedContactView } from './creditService'
 import { getUserPanelCachePolicy } from './userPanelCacheConfig'
+import { normalizeAvailabilityStatus, normalizeRentIncludes } from '../lib/listingAvailability.js'
 import {
+  ensureAvailabilityColumns,
   getAllProperties,
   getAllPropertiesCacheKey,
   getHomepageProperties,
@@ -24,6 +26,9 @@ import {
   getSearchablePropertiesCacheKey,
   invalidatePropertyCatalogSnapshots,
 } from './propertyCatalogService'
+import { isPropertyActivelyPinned } from '../utils/propertyPinning'
+import { normalizeAdminEditPropertyData } from '../utils/adminEditPropertyData'
+import { diffAmenities, diffImages } from '../utils/propertyRelationsDiff'
 import { getAutoApproveProperties } from './adminService'
 
 const PROPERTY_IMAGES_BUCKET = 'property-images'
@@ -155,6 +160,12 @@ const isMissingPropertyDetailRpcError = (error) =>
   error?.message?.includes(`Could not find the function public.${PROPERTY_DETAIL_RPC}`) ||
   error?.message?.includes('does not exist')
 
+const isSupabaseQuotaError = (error) =>
+  error?.message?.includes('exceed_storage_size_quota') ||
+  error?.message?.includes('quota') ||
+  error?.message?.includes('restricted') ||
+  String(error).includes('exceed_storage_size_quota')
+
 const logPropertyDetailFallback = () => {
   console.warn(`Using property detail fallback because ${PROPERTY_DETAIL_RPC} is unavailable.`)
 }
@@ -225,11 +236,112 @@ const maskProtectedPropertyFields = (property, shouldRevealProtectedFields) => (
   protected_contact_unlocked: shouldRevealProtectedFields,
 })
 
+const normalizeCachedPublicPropertyDetail = (property) => {
+  if (!property?.id) {
+    return null
+  }
+
+  const normalizedImages = getNormalizedImages(property.images || [])
+  const normalizedPrimaryImage = normalizePropertyImageUrl(property.primary_image)
+  const images = normalizedImages.length
+    ? normalizedImages
+    : normalizedPrimaryImage
+      ? [normalizedPrimaryImage]
+      : []
+
+  return {
+    ...property,
+    protected_contact_unlocked: Boolean(property.protected_contact_unlocked),
+    specifications: property.specifications || {
+      total_rooms: property.total_rooms || 0,
+      dining_rooms: property.dining_rooms || 0,
+      living_rooms: property.living_rooms || 0,
+      total_bathrooms: property.total_bathrooms,
+      total_balcony: property.total_balcony ?? property.balcony,
+      total_kitchen: property.total_kitchen || null,
+      floor_level: property.floor_level,
+      room_size: property.room_size,
+    },
+    pricing: property.pricing || {
+      rent_amount_bdt: property.rent_amount_bdt,
+      rent_period: property.rent_period,
+      is_rent_negotiable: Boolean(property.is_rent_negotiable),
+    },
+    location: {
+      ...(property.location || {}),
+      state_district: property.location?.state_district ?? property.state_district,
+      area: property.location?.area ?? property.area,
+      sub_area: property.location?.sub_area ?? property.sub_area ?? null,
+      short_description:
+        property.location?.short_description ?? property.short_description ?? null,
+      contact_number: property.protected_contact_unlocked
+        ? property.location?.contact_number ?? property.contact_number ?? null
+        : null,
+      sector: property.protected_contact_unlocked
+        ? property.location?.sector ?? property.sector ?? null
+        : null,
+      road: property.protected_contact_unlocked
+        ? property.location?.road ?? property.road ?? null
+        : null,
+      house_plot: property.protected_contact_unlocked
+        ? property.location?.house_plot ?? property.house_plot ?? null
+        : null,
+    },
+    amenities: property.amenities || [],
+    availability: property.availability || {
+      available_from: property.available_from,
+      deadline: property.deadline,
+    },
+    images,
+    primary_image: normalizedPrimaryImage || images[0] || null,
+    is_active: property.is_active !== false,
+  }
+}
+
+const findPropertyInCachedCatalog = (propertyId) => {
+  const cacheKeys = [
+    getPropertyByIdCacheKey(propertyId),
+    getAllPropertiesCacheKey(),
+    getAllPropertiesCacheKey({ limit: 20, offset: 0 }),
+    getAllPropertiesCacheKey({ limit: 40, offset: 0 }),
+    getAllPropertiesCacheKey({ limit: 72, offset: 0 }),
+    getHomepagePropertiesCacheKey(),
+    getSearchablePropertiesCacheKey(),
+  ]
+  for (const cacheKey of cacheKeys) {
+    const cachedValue = readSnapshot(cacheKey)
+
+    if (!cachedValue) {
+      continue
+    }
+
+    const cachedProperties = Array.isArray(cachedValue) ? cachedValue : [cachedValue]
+    const property = cachedProperties.find(
+      (entry) => String(entry?.id) === String(propertyId)
+    )
+
+    if (!property) {
+      continue
+    }
+
+    const normalizedProperty = normalizeCachedPublicPropertyDetail(property)
+
+    if (normalizedProperty) {
+      writeSnapshot(getPropertyByIdCacheKey(propertyId), normalizedProperty)
+      return normalizedProperty
+    }
+  }
+
+  return null
+}
+
 const normalizePropertyDetail = (propertyForViewer, images, amenities) => ({
   id: propertyForViewer.id,
   property_id_number: propertyForViewer.property_id_number,
   category: propertyForViewer.category,
   property_type: propertyForViewer.property_type,
+  total_rooms: propertyForViewer.total_rooms ?? null,
+  updated_at: propertyForViewer.updated_at || null,
   dining_rooms: propertyForViewer.dining_rooms || 0,
   living_rooms: propertyForViewer.living_rooms || 0,
   total_bathrooms: propertyForViewer.total_bathrooms,
@@ -240,6 +352,7 @@ const normalizePropertyDetail = (propertyForViewer, images, amenities) => ({
   occupancy: propertyForViewer.occupancy || null,
   protected_contact_unlocked: Boolean(propertyForViewer.protected_contact_unlocked),
   specifications: {
+    total_rooms: propertyForViewer.total_rooms ?? null,
     dining_rooms: propertyForViewer.dining_rooms || 0,
     living_rooms: propertyForViewer.living_rooms || 0,
     total_bathrooms: propertyForViewer.total_bathrooms,
@@ -274,55 +387,12 @@ const normalizePropertyDetail = (propertyForViewer, images, amenities) => ({
   lng: propertyForViewer.lng,
   status: propertyForViewer.status,
   is_active: propertyForViewer.is_active !== false,
-  is_pinned: Boolean(propertyForViewer.is_pinned),
+  pinned_at: propertyForViewer.pinned_at || null,
+  pinned_until: propertyForViewer.pinned_until || null,
+  is_pinned: isPropertyActivelyPinned(propertyForViewer),
   created_at: propertyForViewer.created_at,
   createdAt: propertyForViewer.created_at,
 })
-
-/**
- * Generate a unique property ID number
- * Format: Simple sequential number starting from 100000 (e.g., 100000, 100001, 100002)
- * @returns {Promise<string>} - Unique property ID number
- */
-const generatePropertyIdNumber = async () => {
-  // Starting number for property IDs
-  const STARTING_ID = 100000
-
-  try {
-    // Get the highest existing property_id_number
-    const { data, error } = await supabase
-      .from('properties')
-      .select('property_id_number')
-      .not('property_id_number', 'is', null)
-      .order('property_id_number', { ascending: false })
-      .limit(1)
-
-    if (error) {
-      console.error('Error getting highest property ID:', error)
-    }
-
-    // Find the highest numeric ID
-    let highestNumber = STARTING_ID - 1  // Default to start - 1 if no properties
-    if (data && data.length > 0) {
-      // Try to extract number from various formats
-      for (const prop of data) {
-        const num = parseInt(prop.property_id_number)
-        if (!isNaN(num) && num > highestNumber) {
-          highestNumber = num
-        }
-      }
-    }
-
-    // Generate next sequential number
-    const nextNumber = highestNumber + 1
-
-    return String(nextNumber)
-  } catch (error) {
-    console.error('Error generating property ID:', error)
-    // Fallback: return starting ID
-    return String(STARTING_ID)
-  }
-}
 
 /**
  * Submit complete property listing
@@ -369,8 +439,9 @@ export const submitPropertyListing = async (
 
     // Note: Property listing is now free (no credit check required)
 
-    // ===== STEP 3: Generate Property ID Number =====
-    const propertyIdNumber = await generatePropertyIdNumber()
+    // ===== STEP 3: Property ID Number =====
+    // Assigned by the database (trigger + sequence) so it is unique and race-free.
+    // It is read back from the inserted row below.
 
     // ===== STEP 4: Resolve status from duplicate phone number rule =====
     const {
@@ -384,10 +455,10 @@ export const submitPropertyListing = async (
     // ===== STEP 5: Create property record =====
     const propertyData = {
       user_id: userId,
-      property_id_number: propertyIdNumber,
       category: formData.category,
       property_type: formData.property_type || 'Apartment', // Default to Apartment if not provided
-      dining_rooms: formData.dining_rooms || 0,
+      // Room count is optional; 0 is stored as NULL so the listing shows "N/A".
+      total_rooms: formData.total_rooms > 0 ? Number(formData.total_rooms) : null,
       living_rooms: formData.living_rooms || 0,
       total_bathrooms: formData.total_bathrooms,
       balcony: formData.balcony,
@@ -401,6 +472,7 @@ export const submitPropertyListing = async (
       state_district: formData.state_district,
       area: formData.area,
       contact_number: normalizedContactNumber,
+      whatsapp_enabled: formData.whatsapp_enabled === true,
       short_description: formData.short_description,
       sub_area: formData.sub_area || null,
       sector: formData.sector || null,
@@ -409,12 +481,20 @@ export const submitPropertyListing = async (
       lat: formData.lat,
       lng: formData.lng,
       available_from: formData.available_from,
-      deadline: formData.deadline,
+      // Deadline is optional on the Add Property form; send NULL rather than '' to the DATE column.
+      deadline: formData.deadline || null,
       status: propertyStatus,
       is_active: true,
       is_pinned: false,
+      pinned_at: null,
+      pinned_until: null,
       reviewed_at: propertyStatus === 'approved' ? new Date().toISOString() : null,
       created_at: new Date().toISOString(),
+    }
+
+    // New listings are always 'available' (the column default); only what the rent covers is asked.
+    if (await ensureAvailabilityColumns()) {
+      propertyData.rent_includes = normalizeRentIncludes(formData.rent_includes)
     }
 
     const { data: propertyRecord, error: propertyError } = await supabase
@@ -427,6 +507,8 @@ export const submitPropertyListing = async (
     }
 
     const propertyId = propertyRecord[0].id
+    // Public Property ID assigned by the database trigger; shown to the user after submit.
+    const propertyIdNumber = propertyRecord[0].property_id_number ?? null
 
     try {
       // ===== STEP 6: Upload images =====
@@ -449,6 +531,7 @@ export const submitPropertyListing = async (
       }
 
       // ===== STEP 8: Insert amenities =====
+      let amenitiesSaved = true
       if (formData.amenities && formData.amenities.length > 0) {
         const amenitiesData = formData.amenities.map((amenity) => ({
           property_id: propertyId,
@@ -460,7 +543,9 @@ export const submitPropertyListing = async (
           .insert(amenitiesData)
 
         if (amenitiesError) {
+          // The listing itself is saved; tell the caller so the user knows to re-add them.
           console.error('Warning: Failed to save amenities:', amenitiesError)
+          amenitiesSaved = false
         }
       }
 
@@ -501,7 +586,9 @@ export const submitPropertyListing = async (
       return {
         success: true,
         propertyId: propertyId,
+        propertyIdNumber,
         status: propertyStatus,
+        warning: amenitiesSaved ? null : 'amenitiesNotSaved',
         message: getPropertySubmissionMessage({
           propertyStatus,
           hasDuplicatePhone,
@@ -541,6 +628,10 @@ export const submitPropertyListing = async (
  * @returns {Promise<Object>}
  */
 export const getPropertyById = async (propertyId, viewer = {}) => {
+  if (!propertyId) {
+    throw new Error('Property ID is required')
+  }
+
   const cacheKey = getPropertyByIdCacheKey(propertyId, viewer)
 
   try {
@@ -551,7 +642,8 @@ export const getPropertyById = async (propertyId, viewer = {}) => {
     })
 
     if (propertyError && !isMissingPropertyDetailRpcError(propertyError)) {
-      throw propertyError
+      const errorMsg = propertyError?.message || propertyError?.error_description || JSON.stringify(propertyError)
+      throw new Error(`Failed to fetch property: ${errorMsg}`)
     }
 
     if (!propertyError) {
@@ -624,16 +716,36 @@ export const getPropertyById = async (propertyId, viewer = {}) => {
 
     return normalizedProperty
   } catch (error) {
+    const isQuotaError = isSupabaseQuotaError(error)
+    const isConnectionError = isRecoverableSupabaseError(error)
+
     if (isMissingPropertyDetailRpcError(error)) {
       console.warn(`Property detail unavailable because ${PROPERTY_DETAIL_RPC} could not be loaded.`)
-    } else {
-      console.error('Error fetching property:', error)
+    } else if (!isQuotaError && !isConnectionError) {
+      const errorMessage = error?.message || error?.error_description || JSON.stringify(error) || 'Unknown error'
+      console.error('Error fetching property:', errorMessage, { propertyId })
     }
 
     const cachedProperty = readSnapshot(cacheKey)
     if (cachedProperty) {
-      console.warn('Using cached property details after fetch error:', propertyId)
+      if (!isQuotaError && !isConnectionError) {
+        console.warn('Using cached property details after fetch error:', propertyId)
+      }
       return cachedProperty
+    }
+
+    const cachedCatalogProperty = findPropertyInCachedCatalog(propertyId)
+    if (cachedCatalogProperty) {
+      return cachedCatalogProperty
+    }
+
+    // For quota errors, throw a more user-friendly message
+    if (isQuotaError) {
+      throw new Error('Service temporarily unavailable. Please try again later.')
+    }
+
+    if (isConnectionError) {
+      throw new Error('Service temporarily unavailable. Please try again later.')
     }
 
     throw error
@@ -672,12 +784,28 @@ export const updateProperty = async (propertyId, updates) => {
 }
 
 /**
+ * Owner quick action from My Properties: mark a listing rented / available / coming soon. Only this
+ * column changes, so an approved listing stays approved (a full edit would send it back to review).
+ */
+export const setPropertyAvailabilityStatus = async (propertyId, status) => {
+  if (!(await ensureAvailabilityColumns())) {
+    throw new Error('AVAILABILITY_NOT_SUPPORTED')
+  }
+  return updateProperty(propertyId, { availability_status: normalizeAvailabilityStatus(status) })
+}
+
+/**
  * Update property with images and amenities (for editing)
  * @param {string} propertyId - The property ID to update
  * @param {Object} formData - Complete form data from all 4 screens
  * @param {File[]} newImageFiles - New image files to upload (empty array if no new images)
  * @param {string[]} existingImageUrls - Existing image URLs to keep
- * @returns {Promise<Object>} - { success: boolean, error?: string }
+ * @param {Object} options
+ * @param {{ amenities: string[], imageRows: Object[] }} [options.loaded] - What the edit form
+ *   loaded (from getPropertyForEdit). Amenities and images are diffed against it and only the
+ *   differences are written; it is advanced in place as each write succeeds so a retry after a
+ *   partial failure does not repeat it. When absent, amenities and images are not touched.
+ * @returns {Promise<Object>} - { success: boolean, error?: string, savedImageUrls?: string[] }
  */
 export const updatePropertyWithImages = async (
   propertyId,
@@ -687,6 +815,12 @@ export const updatePropertyWithImages = async (
   options = {}
 ) => {
   let currentUserId = null
+  // New uploads that already became property_images rows, reported even when a later step fails.
+  let savedImageUrls = []
+  const loaded =
+    options.loaded && Array.isArray(options.loaded.amenities) && Array.isArray(options.loaded.imageRows)
+      ? options.loaded
+      : null
 
   try {
     console.log('updatePropertyWithImages called with:', { propertyId, formDataKeys: Object.keys(formData) })
@@ -695,7 +829,11 @@ export const updatePropertyWithImages = async (
     const storedUser = localStorage.getItem('user')
     const isAuthenticatedUser = storedUser ? JSON.parse(storedUser) : null
     currentUserId = isAuthenticatedUser?.id || null
-    const allowAdminEdit = Boolean(options.allowAdminEdit && isAuthenticatedUser?.is_admin === true)
+    // `adminAccess` is set by the admin panel, which knows role-based admins that
+    // the stored user object does not flag. The database policies decide either way.
+    const allowAdminEdit = Boolean(
+      options.allowAdminEdit && (isAuthenticatedUser?.is_admin === true || options.adminAccess === true)
+    )
     const preserveStatus = Boolean(options.preserveStatus && allowAdminEdit)
 
     if (!isAuthenticatedUser) {
@@ -746,7 +884,8 @@ export const updatePropertyWithImages = async (
     const propertyData = {
       category: formData.category,
       property_type: formData.property_type || 'Apartment',
-      dining_rooms: formData.dining_rooms || 0,
+      // dining_rooms is not on the form, so it is left out and keeps its stored value.
+      total_rooms: formData.total_rooms > 0 ? Number(formData.total_rooms) : null,
       living_rooms: formData.living_rooms || 0,
       total_bathrooms: formData.total_bathrooms,
       balcony: formData.balcony,
@@ -760,6 +899,7 @@ export const updatePropertyWithImages = async (
       state_district: formData.state_district,
       area: formData.area,
       contact_number: normalizedContactNumber,
+      whatsapp_enabled: formData.whatsapp_enabled === true,
       short_description: formData.short_description,
       sub_area: formData.sub_area || null,
       sector: formData.sector || null,
@@ -777,71 +917,114 @@ export const updatePropertyWithImages = async (
           : null,
     }
 
+    if (await ensureAvailabilityColumns()) {
+      propertyData.rent_includes = normalizeRentIncludes(formData.rent_includes)
+      propertyData.availability_status = normalizeAvailabilityStatus(formData.availability_status)
+    }
+
+    // Admin edits have no required fields, so reshape blanks into values the columns accept.
+    const updatePayload = allowAdminEdit ? normalizeAdminEditPropertyData(propertyData) : propertyData
+
+    // Ensure we have at least 1 image (admins may save a listing with none).
+    // Checked before anything is written.
+    if (loaded && existingImageUrls.length + newImageFiles.length < 1 && !allowAdminEdit) {
+      throw new Error('Please upload at least 1 image')
+    }
+
     // Update property record
     const { error: updateError } = await supabase
       .from('properties')
-      .update(propertyData)
+      .update(updatePayload)
       .eq('id', propertyId)
 
     if (updateError) {
       throw new Error(`Failed to update property: ${updateError.message}`)
     }
 
-    // Handle images - delete old images and insert new ones
-    // Delete existing images
-    await supabase
-      .from('property_images')
-      .delete()
-      .eq('property_id', propertyId)
+    // Amenities and images are only written as a diff against what the form
+    // loaded. Without that baseline nothing is known about the stored rows, so
+    // they are left untouched rather than deleted and rebuilt.
+    if (loaded) {
+      // ----- Amenities: remove the unticked, insert the newly ticked -----
+      const amenityDiff = diffAmenities(loaded.amenities, formData.amenities)
 
-    // Combine existing URLs with new uploads
-    let allImageUrls = [...existingImageUrls]
+      if (amenityDiff.toRemove.length > 0) {
+        const { error: removeError } = await supabase
+          .from('property_amenities')
+          .delete()
+          .eq('property_id', propertyId)
+          .in('amenity_type', amenityDiff.toRemove)
 
-    // Upload new images if provided
-    if (newImageFiles.length > 0) {
-      const newImageUrls = await uploadMultipleImages(newImageFiles, propertyId)
-      allImageUrls = [...allImageUrls, ...newImageUrls]
-    }
+        if (removeError) {
+          throw new Error(`Failed to remove amenities: ${removeError.message}`)
+        }
 
-    // Ensure we have at least 1 image
-    if (allImageUrls.length < 1) {
-      throw new Error('Please upload at least 1 image')
-    }
+        loaded.amenities = loaded.amenities.filter((amenity) => !amenityDiff.toRemove.includes(amenity))
+      }
 
-    // Insert all image records
-    const propertyImagesData = allImageUrls.map((url, index) => ({
-      property_id: propertyId,
-      image_url: url,
-      is_thumbnail: index === 0,
-      display_order: index,
-    }))
+      if (amenityDiff.toAdd.length > 0) {
+        const { error: addError } = await supabase
+          .from('property_amenities')
+          .insert(amenityDiff.toAdd.map((amenity) => ({ property_id: propertyId, amenity_type: amenity })))
 
-    const { error: imagesError } = await supabase
-      .from('property_images')
-      .insert(propertyImagesData)
+        if (addError) {
+          throw new Error(`Failed to save amenities: ${addError.message}`)
+        }
 
-    if (imagesError) {
-      throw new Error(`Failed to save image records: ${imagesError.message}`)
-    }
+        loaded.amenities = [...loaded.amenities, ...amenityDiff.toAdd]
+      }
 
-    // Update amenities - delete old and insert new
-    await supabase
-      .from('property_amenities')
-      .delete()
-      .eq('property_id', propertyId)
+      // ----- Images: upload and insert first, delete only after that worked -----
+      const newImageUrls =
+        newImageFiles.length > 0 ? await uploadMultipleImages(newImageFiles, propertyId) : []
+      const imageDiff = diffImages(loaded.imageRows, existingImageUrls, newImageUrls)
 
-    if (formData.amenities && formData.amenities.length > 0) {
-      const amenitiesData = formData.amenities.map((amenity) => ({
-        property_id: propertyId,
-        amenity_type: amenity,
-      }))
+      if (imageDiff.toInsert.length > 0) {
+        const { data: insertedRows, error: imagesError } = await supabase
+          .from('property_images')
+          .insert(imageDiff.toInsert.map((row) => ({ ...row, property_id: propertyId })))
+          .select('id, image_url, is_thumbnail, display_order')
 
-      const { error: amenitiesError } = await supabase
-        .from('property_amenities')
-        .insert(amenitiesData)
+        if (imagesError) {
+          throw new Error(`Failed to save image records: ${imagesError.message}`)
+        }
 
-      if (amenitiesError) {
-        console.error('Warning: Failed to save amenities:', amenitiesError)
+        // From here on the uploads are stored rows; a retry must not insert them again.
+        savedImageUrls = newImageUrls
+        loaded.imageRows = [
+          ...loaded.imageRows,
+          ...(insertedRows?.length
+            ? insertedRows
+            : imageDiff.toInsert.map((row) => ({ ...row, id: null }))),
+        ]
+      }
+
+      if (imageDiff.toDeleteIds.length > 0) {
+        const { error: deleteError } = await supabase
+          .from('property_images')
+          .delete()
+          .in('id', imageDiff.toDeleteIds)
+
+        if (deleteError) {
+          throw new Error(`Failed to remove images: ${deleteError.message}`)
+        }
+
+        loaded.imageRows = loaded.imageRows.filter((row) => !imageDiff.toDeleteIds.includes(row.id))
+      }
+
+      for (const { id, display_order, is_thumbnail } of imageDiff.toUpdate) {
+        const { error: orderError } = await supabase
+          .from('property_images')
+          .update({ display_order, is_thumbnail })
+          .eq('id', id)
+
+        if (orderError) {
+          throw new Error(`Failed to reorder images: ${orderError.message}`)
+        }
+
+        loaded.imageRows = loaded.imageRows.map((row) =>
+          row.id === id ? { ...row, display_order, is_thumbnail } : row
+        )
       }
     }
 
@@ -859,6 +1042,7 @@ export const updatePropertyWithImages = async (
     return {
       success: false,
       error: error.message || 'Failed to update property',
+      savedImageUrls,
     }
   } finally {
     invalidateUserPanelCache(buildUserPanelCacheKey(currentUserId || 'guest', 'my-properties'))
@@ -870,95 +1054,46 @@ export const updatePropertyWithImages = async (
 }
 
 /**
- * Get property for editing with all related data
+ * Load a property for the edit form together with its image and amenity rows.
+ *
+ * Everything comes back in ONE request on purpose: the service worker serves
+ * standalone GETs on property_images / property_amenities stale-while-revalidate,
+ * which made the edit form show (and then save) an outdated list. An embedded
+ * read on properties is never cached and is a single consistent snapshot.
+ *
+ * Ownership is checked by the caller. Throws if the request fails.
  * @param {string} propertyId - The property ID
- * @returns {Promise<Object>} - Property data with images and amenities
+ * @returns {Promise<{ property: Object, imageRows: Object[], amenities: string[] }>}
  */
 export const getPropertyForEdit = async (propertyId) => {
-  try {
-    // Check if propertyId is provided
-    if (!propertyId) {
-      throw new Error('Property ID is missing')
-    }
+  if (!propertyId) {
+    throw new Error('Property ID is missing')
+  }
 
-    console.log('Fetching property for edit:', propertyId)
+  const { data, error } = await supabase
+    .from('properties')
+    .select(
+      '*, property_images(id, image_url, is_thumbnail, display_order), property_amenities(amenity_type)'
+    )
+    .eq('id', propertyId)
+    .single()
 
-    const { data: property, error: propertyError } = await supabase
-      .from('properties')
-      .select('*')
-      .eq('id', propertyId)
-      .single()
+  if (error) {
+    throw new Error(error.message || 'Failed to load property')
+  }
 
-    if (propertyError) {
-      console.error('Supabase error fetching property:', propertyError)
-      throw new Error('Property not found. Please check if the property exists.')
-    }
+  if (!data || !Array.isArray(data.property_images) || !Array.isArray(data.property_amenities)) {
+    throw new Error('Property images or amenities could not be loaded')
+  }
 
-    if (!property) {
-      throw new Error('Property not found')
-    }
+  const { property_images: imageRows, property_amenities: amenityRows, ...property } = data
 
-    // Verify ownership
-    const storedUser = localStorage.getItem('user')
-    const isAuthenticatedUser = storedUser ? JSON.parse(storedUser) : null
-
-    if (!isAuthenticatedUser) {
-      throw new Error('Please login to edit this property')
-    }
-
-    if (property.user_id !== isAuthenticatedUser.id) {
-      throw new Error('You do not have permission to edit this property')
-    }
-
-    const [{ data: images }, { data: amenities }] = await Promise.all([
-      supabase
-        .from('property_images')
-        .select('*')
-        .eq('property_id', propertyId)
-        .order('display_order'),
-      supabase
-        .from('property_amenities')
-        .select('amenity_type')
-        .eq('property_id', propertyId),
-    ])
-
-    return {
-      id: property.id,
-      category: property.category,
-      property_type: property.property_type,
-      dining_rooms: property.dining_rooms || 0,
-      living_rooms: property.living_rooms || 0,
-      total_bathrooms: property.total_bathrooms,
-      balcony: property.balcony,
-      kitchen: property.total_kitchen || 0,
-      floor_level: property.floor_level,
-      occupancy: property.occupancy,
-      room_size_sqft: property.room_size_sqft || '',
-      rent_amount_bdt: property.rent_amount_bdt,
-      rent_period: property.rent_period,
-      is_rent_negotiable: Boolean(property.is_rent_negotiable),
-      state_district: property.state_district,
-      area: property.area,
-      contact_number: property.contact_number,
-      short_description: property.short_description,
-      sub_area: property.sub_area || '',
-      sector: property.sector || '',
-      road: property.road || '',
-      house_plot: property.house_plot || '',
-      lat: property.lat,
-      lng: property.lng,
-      available_from: property.available_from,
-      deadline: property.deadline,
-      images: getNormalizedImages(images),
-      primary_image: getNormalizedImages(images)[0] || null,
-      amenities: (amenities || []).map((a) => a.amenity_type),
-      status: property.status,
-      is_active: property.is_active !== false,
-      is_pinned: Boolean(property.is_pinned),
-    }
-  } catch (error) {
-    console.error('Error fetching property for edit:', error)
-    throw error
+  return {
+    property,
+    imageRows: [...imageRows].sort(
+      (a, b) => (a.display_order ?? Number.MAX_SAFE_INTEGER) - (b.display_order ?? Number.MAX_SAFE_INTEGER)
+    ),
+    amenities: amenityRows.map((row) => row.amenity_type),
   }
 }
 
@@ -1052,6 +1187,7 @@ export const getUserProperties = async (userId) => {
 
         return properties.map((property) => ({
           id: property.id,
+          user_id: property.user_id,
           property_id_number: property.property_id_number,
           category: property.category,
           property_type: property.property_type || 'Apartment',
@@ -1100,8 +1236,13 @@ export const getUserProperties = async (userId) => {
           lat: property.lat,
           lng: property.lng,
           status: property.status,
+          expires_at: property.expires_at || null,
+          whatsapp_enabled: property.whatsapp_enabled === true,
+          availability_status: normalizeAvailabilityStatus(property.availability_status),
           is_active: property.is_active !== false,
-          is_pinned: Boolean(property.is_pinned),
+          pinned_at: property.pinned_at || null,
+          pinned_until: property.pinned_until || null,
+          is_pinned: isPropertyActivelyPinned(property),
           created_at: property.created_at,
         }))
       },

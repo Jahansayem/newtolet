@@ -17,10 +17,10 @@ const MAX_LISTINGS = 45_000;
 async function loadPublicListings() {
   const client = createAdminClient();
   const rows: Array<{ id: string; updated_at: string | null; created_at: string | null }> = [];
-  const nowIso = new Date().toISOString();
 
   for (let from = 0; from < MAX_LISTINGS; from += PAGE_SIZE) {
-    let query = client
+    // Listings past their expires_at stay public (and in search), so they stay in the sitemap.
+    const { data, error } = await client
       .from("properties")
       .select("id, updated_at, created_at")
       .eq("status", "approved")
@@ -28,20 +28,6 @@ async function loadPublicListings() {
       .is("deleted_at", null)
       .order("created_at", { ascending: false })
       .range(from, from + PAGE_SIZE - 1);
-    query = query.or(`expires_at.is.null,expires_at.gt.${nowIso}`);
-
-    let { data, error } = await query;
-    if (error && /expires_at/.test(error.message || "")) {
-      // expires_at arrives with a later migration; work without it until then.
-      ({ data, error } = await client
-        .from("properties")
-        .select("id, updated_at, created_at")
-        .eq("status", "approved")
-        .neq("is_active", false)
-        .is("deleted_at", null)
-        .order("created_at", { ascending: false })
-        .range(from, from + PAGE_SIZE - 1));
-    }
     if (error) throw error;
 
     rows.push(...(data || []));

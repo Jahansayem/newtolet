@@ -98,6 +98,8 @@ const search = {
       placeDivision: '{name} বিভাগ',
       placeArea: '{name}',
       didYouMean: 'আপনি কি খুঁজছেন',
+      showingResultsFor: 'ফলাফল দেখানো হচ্ছে',
+      searchInsteadFor: 'এর বদলে খুঁজুন',
       punctuationOnly: 'খুঁজতে এলাকা, জেলা, প্রপার্টি আইডি বা কীওয়ার্ড লিখুন।',
       featured: 'ফিচার্ড',
       featuredTitle: 'ফিচার্ড লিস্টিং',

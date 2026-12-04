@@ -8,9 +8,9 @@ import {
 import { getPropertyTypeValues } from '../lib/propertyTypes'
 import { compareActivePinnedFirst, isPropertyActivelyPinned } from '../utils/propertyPinning'
 import { extractExactPropertyIdNumber } from '../utils/propertyDisplaySerial'
-import locationData from '../thetolet_locations_bundle.json'
-import { createLocationIndex } from '../lib/search/locationIndex.js'
+import { SEARCH_LOCATION_INDEX } from '../lib/search/sharedIndex.js'
 import { buildSearchPlan } from '../lib/search/queryPlan.js'
+import { isPunctuationOnly } from '../lib/search/normalize.js'
 import { PAGE_SIZE, parseAmenityList, parsePageNumber } from '../lib/search/filterOptions.js'
 import { normalizeAvailabilityStatus, normalizeRentIncludes } from '../lib/listingAvailability.js'
 
@@ -93,6 +93,7 @@ const normalizeSearchFilters = (filters = {}) => ({
   occupancy: String(filters.occupancy || '').trim().toLowerCase(),
   includeNegotiable: filters.includeNegotiable === true || filters.includeNegotiable === '1',
   sort: filters.sort || DEFAULT_SEARCH_FILTERS.sort,
+  exact: filters.exact ? '1' : '',
 })
 
 const getSearchCacheKey = (filters = {}) => {
@@ -311,31 +312,35 @@ const sortPublicProperties = (properties = []) =>
     return new Date(right?.created_at || 0).getTime() - new Date(left?.created_at || 0).getTime()
   })
 
-// expires_at arrives with migration 20261114120000_qa_listing_quality.sql. Probe once per session
-// so this build works before and after the migration (the expiry filter switches on by itself).
-let expiryColumnProbe = null
-let hasExpiryColumn = false
+// Columns added by later migrations are probed once per session, so this build works before and
+// after each migration. Callers only need the probes settled before building a query.
+export const ensureCatalogCapabilities = () =>
+  Promise.all([ensureAvailabilityColumns(), ensureSearchLocationColumns()])
 
-export const ensureCatalogCapabilities = () => {
-  if (!expiryColumnProbe) {
-    expiryColumnProbe = supabase
+// search_district / search_division arrive with migration 20261204090000_search_canonical_location.sql.
+// With them, a district search matches the district the database resolved for each listing; until
+// then it falls back to the stored state_district text (which misses listings saved by division).
+let searchLocationColumnProbe = null
+let hasSearchLocationColumns = false
+
+const ensureSearchLocationColumns = () => {
+  if (!searchLocationColumnProbe) {
+    searchLocationColumnProbe = supabase
       .from('properties')
-      .select('expires_at', { head: true })
+      .select('search_district, search_division', { head: true })
       .limit(1)
       .then(({ error }) => {
-        hasExpiryColumn = !error
+        hasSearchLocationColumns = !error
         if (error && !isMissingDatabaseObjectError(error)) {
-          // Network trouble, not a missing column: probe again next time.
-          expiryColumnProbe = null
+          searchLocationColumnProbe = null
         }
       })
       .catch(() => {
-        expiryColumnProbe = null
+        searchLocationColumnProbe = null
       })
   }
 
-  // Both probes run in parallel; callers only need them settled before building a query.
-  return Promise.all([expiryColumnProbe || Promise.resolve(), ensureAvailabilityColumns()])
+  return (searchLocationColumnProbe || Promise.resolve()).then(() => hasSearchLocationColumns)
 }
 
 // availability_status / rent_includes arrive with migration 20261118120000. Same probe pattern as
@@ -363,11 +368,12 @@ export const ensureAvailabilityColumns = () => {
   return (availabilityColumnProbe || Promise.resolve()).then(() => hasAvailabilityColumns)
 }
 
-/** Rows the public may see: approved, active, not soft-deleted, not expired. */
-export const applyPublicVisibility = (query) => {
-  const visible = query.eq('status', 'approved').neq('is_active', false).is('deleted_at', null)
-  return hasExpiryColumn ? visible.gt('expires_at', new Date().toISOString()) : visible
-}
+/**
+ * Rows the public may see: approved, active, not soft-deleted. A listing past its expires_at stays
+ * visible: expiry only asks the owner to renew and shows visitors a "not renewed recently" note.
+ */
+export const applyPublicVisibility = (query) =>
+  query.eq('status', 'approved').neq('is_active', false).is('deleted_at', null)
 
 /**
  * Rows for search results, the home page and "similar listings": public rows minus listings the
@@ -481,7 +487,6 @@ export const getAllProperties = async (options = {}) => {
   }
 }
 
-const SEARCH_LOCATION_INDEX = createLocationIndex(locationData)
 const MAX_PINNED_RESULTS = 6
 
 /**
@@ -585,7 +590,7 @@ const attachImagesAndAmenities = async (rows = []) => {
  *
  * @returns {Promise<{
  *   properties: object[], featured: object[], total: number, page: number, pageCount: number,
- *   pageSize: number, place: null|{type, name}, suggestion: string,
+ *   pageSize: number, place: null|{type, name}, suggestion: string, corrected: null|{from, to},
  *   source: 'live'|'cache-search'|'none', error: null|{code, message}
  * }>}
  */
@@ -593,70 +598,94 @@ export const searchPropertiesWithStatus = async (filters = {}, { page = 1, pageS
   const normalizedFilters = normalizeSearchFilters(filters)
   const safePage = parsePageNumber(page)
   const cacheKey = `${getSearchCacheKey(normalizedFilters)}:page:${safePage}`
-  const plan = buildSearchPlan(normalizedFilters, SEARCH_LOCATION_INDEX)
-  const meta = {
+  const metaFor = (plan) => ({
     page: safePage,
     pageSize,
     place: plan.place ? { type: plan.place.type, name: plan.place.name } : null,
     suggestion: plan.suggestion,
-  }
+    // Spelling correction that was applied: { from: 'dhka', to: 'Dhaka' }.
+    corrected: plan.corrected,
+  })
+  // Before the capability probe: only the fields that do not depend on database columns are used.
+  let meta = metaFor(buildSearchPlan(normalizedFilters, SEARCH_LOCATION_INDEX))
 
-  if (plan.empty) {
+  if (isPunctuationOnly(normalizedFilters.search)) {
     return { ...meta, emptyQuery: true, properties: [], featured: [], total: 0, pageCount: 0, source: 'live', error: null }
   }
 
   try {
     await ensureCatalogCapabilities()
-    const select = searchSelect(plan)
+    const planOptions = { canonical: hasSearchLocationColumns }
     const nowIso = new Date().toISOString()
-
-    const { data: pinnedRows, error: pinnedError } = await applySearchPlan(
-      supabase.from('properties').select(select),
-      normalizedFilters,
-      plan
-    )
-      .gt('pinned_until', nowIso)
-      .order('pinned_until', { ascending: false })
-      .limit(MAX_PINNED_RESULTS)
-
-    if (pinnedError) {
-      throw pinnedError
-    }
-
-    const pinnedIds = (pinnedRows || []).map((row) => row.id)
     const from = (safePage - 1) * pageSize
-    let mainQuery = applySearchPlan(
-      supabase.from('properties').select(select, { count: 'exact' }),
-      normalizedFilters,
-      plan
-    )
 
-    if (pinnedIds.length) {
-      mainQuery = mainQuery.not('id', 'in', `(${pinnedIds.join(',')})`)
+    const runPlan = async (plan) => {
+      const select = searchSelect(plan)
+      const { data: pinnedRows, error: pinnedError } = await applySearchPlan(
+        supabase.from('properties').select(select),
+        normalizedFilters,
+        plan
+      )
+        .gt('pinned_until', nowIso)
+        .order('pinned_until', { ascending: false })
+        .limit(MAX_PINNED_RESULTS)
+
+      if (pinnedError) {
+        throw pinnedError
+      }
+
+      const pinnedIds = (pinnedRows || []).map((row) => row.id)
+      let mainQuery = applySearchPlan(
+        supabase.from('properties').select(select, { count: 'exact' }),
+        normalizedFilters,
+        plan
+      )
+
+      if (pinnedIds.length) {
+        mainQuery = mainQuery.not('id', 'in', `(${pinnedIds.join(',')})`)
+      }
+
+      const { data: pageRows, count, error } = await applyPagedSortOrder(mainQuery, normalizedFilters.sort)
+        .range(from, from + pageSize - 1)
+
+      if (error) {
+        throw error
+      }
+
+      return { pinnedRows: pinnedRows || [], pinnedIds, pageRows: pageRows || [], count: count || 0 }
     }
 
-    const { data: pageRows, count, error } = await applyPagedSortOrder(mainQuery, normalizedFilters.sort)
-      .range(from, from + pageSize - 1)
+    let plan = buildSearchPlan(normalizedFilters, SEARCH_LOCATION_INDEX, planOptions)
+    let found = await runPlan(plan)
 
-    if (error) {
-      throw error
+    // Nothing matched the words as typed: retry once with area-level spelling fixes ("uttra" ->
+    // Uttara). District typos were already fixed in the first plan.
+    if (found.count + found.pinnedIds.length === 0 && !normalizedFilters.exact) {
+      const retryPlan = buildSearchPlan(normalizedFilters, SEARCH_LOCATION_INDEX, { ...planOptions, correctAreas: true })
+      if (retryPlan.corrected && retryPlan.logic !== plan.logic) {
+        plan = retryPlan
+        found = await runPlan(plan)
+      }
     }
+
+    meta = metaFor(plan)
+    const { pinnedRows, pinnedIds, pageRows, count } = found
 
     const [featuredRaw, propertiesRaw] = await Promise.all([
-      safePage === 1 ? attachImagesAndAmenities(stripSearchJoins(pinnedRows || [])) : Promise.resolve([]),
-      attachImagesAndAmenities(stripSearchJoins(pageRows || [])),
+      safePage === 1 ? attachImagesAndAmenities(stripSearchJoins(pinnedRows)) : Promise.resolve([]),
+      attachImagesAndAmenities(stripSearchJoins(pageRows)),
     ])
     const verifiedIds = await getVerifiedOwnerPropertyIds([...featuredRaw, ...propertiesRaw].map((row) => row.id))
     const markVerified = (row) => ({ ...row, owner_verified: verifiedIds.has(row.id) })
     const featured = featuredRaw.map(markVerified)
     const properties = propertiesRaw.map(markVerified)
-    const total = (count || 0) + pinnedIds.length
+    const total = count + pinnedIds.length
     const result = {
       ...meta,
       properties,
       featured,
       total,
-      pageCount: Math.max(1, Math.ceil((count || 0) / pageSize)),
+      pageCount: Math.max(1, Math.ceil(count / pageSize)),
       source: 'live',
       error: null,
     }
@@ -1054,13 +1083,12 @@ export const getSimilarProperties = async (property = {}) => {
  */
 export const countNewListings = async (filters = {}, sinceIso = null) => {
   const normalizedFilters = normalizeSearchFilters(filters)
-  const plan = buildSearchPlan(normalizedFilters, SEARCH_LOCATION_INDEX)
-
-  if (plan.empty) {
+  if (isPunctuationOnly(normalizedFilters.search)) {
     return 0
   }
 
   await ensureCatalogCapabilities()
+  const plan = buildSearchPlan(normalizedFilters, SEARCH_LOCATION_INDEX, { canonical: hasSearchLocationColumns })
   let query = applySearchPlan(
     supabase.from('properties').select(searchSelect(plan), { count: 'exact', head: true }),
     normalizedFilters,

@@ -4,8 +4,8 @@
 // All OR/AND logic is emitted as one combined tree (see `combineGroups`) because sending several
 // `or=` parameters is not something every PostgREST version ANDs together.
 import { DISTRICT_STORED_SPELLINGS } from './aliases.js'
-import { lookupPlace, resolveQuery, suggestPlace } from './locationIndex.js'
-import { isPunctuationOnly, normalizeQuery } from './normalize.js'
+import { correctQuery, lookupPlace, resolveQuery } from './locationIndex.js'
+import { isPunctuationOnly, normalizeQuery, placeKey } from './normalize.js'
 import { AMENITY_FILTERS, OCCUPANCY_FILTERS, parseAmenityList } from './filterOptions.js'
 
 /** Quote a value for a PostgREST logic tree: "...", with \ and " escaped. `%` stays a wildcard. */
@@ -15,9 +15,46 @@ const ilike = (column, pattern) => `${column}.ilike.${quote(pattern)}`
 const orOf = (conditions) => (conditions.length === 1 ? conditions[0] : `or(${conditions.join(',')})`)
 const andOf = (conditions) => (conditions.length === 1 ? conditions[0] : `and(${conditions.join(',')})`)
 
-/** Every stored spelling of a district; prefix match tolerates trailing spaces ("Sylhet "). */
-export const districtCondition = (district) =>
-  orOf([district, ...(DISTRICT_STORED_SPELLINGS[district] || [])].map((name) => ilike('state_district', `${name}%`)))
+const spellingsOf = (district) => [district, ...(DISTRICT_STORED_SPELLINGS[district] || [])]
+const storedAs = (column, district) => spellingsOf(district).map((name) => ilike(column, `${name}%`))
+
+/**
+ * Listings in one district.
+ *
+ * `canonical` (the database has properties.search_district, migration 20261204090000): exact match
+ * on the district the database worked out for each listing.
+ *
+ * Otherwise the same answer is rebuilt from the stored text. Most listings keep the DIVISION in
+ * state_district and the district in area (state_district "Khulna", area "Jashore"), so:
+ *   - an ordinary district also matches rows saved under its division whose area names it;
+ *   - a district that shares its division's name (Dhaka, Rajshahi, ...) leaves out rows whose area
+ *     names another district of that division.
+ * Prefix matches cover every stored spelling and trailing spaces ("Sylhet ", "Bogra Sadar").
+ * Without `index` only state_district is matched.
+ */
+export const districtCondition = (district, canonical = false, index = null) => {
+  if (canonical) return `search_district.eq.${quote(district)}`
+
+  const inStateDistrict = orOf(storedAs('state_district', district))
+  const division = index?.districts.get(placeKey(district))?.[0]?.division
+  if (!division) return inStateDistrict
+
+  if (district === division) {
+    const others = (index.districtsByDivision.get(division) || []).filter((name) => name !== district)
+    return andOf([inStateDistrict, ...others.flatMap((name) => spellingsOf(name).map((spelling) => `area.not.ilike.${quote(`${spelling}%`)}`))])
+  }
+
+  return orOf([
+    ...storedAs('state_district', district),
+    andOf([orOf(storedAs('state_district', division)), orOf(storedAs('area', district))]),
+  ])
+}
+
+const divisionCondition = (division, index, canonical) => {
+  if (canonical) return `search_division.eq.${quote(division)}`
+  const districts = index.districtsByDivision.get(division) || []
+  return orOf([...new Set([division, ...districts])].map((name) => districtCondition(name)))
+}
 
 const nameInAreaFields = (name) => orOf([ilike('area', `%${name}%`), ilike('sub_area', `%${name}%`)])
 
@@ -25,24 +62,23 @@ const nameInAreaFields = (name) => orOf([ilike('area', `%${name}%`), ilike('sub_
  * SQL condition for a resolved place. Area-level matches are always tied to their district, so
  * "Uttara" cannot match an address in Chattogram that mentions "Uttara Abasik".
  */
-export function placeCondition(place, index) {
+export function placeCondition(place, index, canonical = false) {
   if (!place) return ''
 
   if (place.type === 'district') {
-    return orOf(place.entries.map((entry) => districtCondition(entry.district)))
+    return orOf(place.entries.map((entry) => districtCondition(entry.district, canonical, index)))
   }
 
   if (place.type === 'division') {
-    const districts = index.districtsByDivision.get(place.name) || []
-    return orOf([...new Set([place.name, ...districts])].map(districtCondition))
+    return divisionCondition(place.name, index, canonical)
   }
 
   if (place.type === 'upazilla') {
-    return orOf(place.entries.map((entry) => andOf([districtCondition(entry.district), nameInAreaFields(entry.upazilla)])))
+    return orOf(place.entries.map((entry) => andOf([districtCondition(entry.district, canonical, index), nameInAreaFields(entry.upazilla)])))
   }
 
   if (place.type === 'subArea') {
-    return orOf(place.entries.map((entry) => andOf([districtCondition(entry.district), nameInAreaFields(entry.subArea)])))
+    return orOf(place.entries.map((entry) => andOf([districtCondition(entry.district, canonical, index), nameInAreaFields(entry.subArea)])))
   }
 
   // Known alias outside the bundle (e.g. Farmgate): match the area fields only.
@@ -69,18 +105,25 @@ export const combineGroups = (groups = []) => {
 
 /**
  * @param {object} filters normalised search filters (search, division, district, upazilla, subArea,
- *   category, propertyType, minPrice, maxPrice, includeNegotiable, rooms, baths, amenities, occupancy, sort)
+ *   category, propertyType, minPrice, maxPrice, includeNegotiable, rooms, baths, amenities, occupancy, sort,
+ *   exact). `exact` = search the words as typed, no spelling correction.
  * @param {object} index createLocationIndex(...) result
+ * @param {{ canonical?: boolean, correctAreas?: boolean }} [options] `canonical`: match districts on
+ *   properties.search_district. `correctAreas`: also correct area-level typos (used after the
+ *   literal search found nothing).
  * @returns {{
  *   empty: boolean,               // query can match nothing (e.g. "!!!"): skip the request
  *   logic: string,                // value for query.or(...) wrapped in "(...)" by supabase-js, or ''
  *   category: string, propertyType: string,   // possibly derived from words like "family", "flat"
  *   amenities: string[][],        // each entry = stored values, all required
  *   occupancyValues: string[],
- *   place: object|null, suggestion: string,
+ *   place: object|null,
+ *   suggestion: string,           // "did you mean" query text, not applied
+ *   corrected: null|{from: string, to: string},  // spelling correction that WAS applied
  * }}
  */
-export function buildSearchPlan(filters = {}, index) {
+export function buildSearchPlan(filters = {}, index, options = {}) {
+  const canonical = Boolean(options.canonical)
   const groups = []
   let category = filters.category && filters.category !== 'All' ? filters.category : 'All'
   let propertyType = filters.propertyType && filters.propertyType !== 'All' ? filters.propertyType : 'All'
@@ -88,28 +131,39 @@ export function buildSearchPlan(filters = {}, index) {
   let occupancy = filters.occupancy || ''
   let place = null
   let suggestion = ''
+  let corrected = null
 
   if (isPunctuationOnly(filters.search)) {
-    return { empty: true, logic: '', category, propertyType, amenities: [], occupancyValues: [], place, suggestion }
+    return { empty: true, logic: '', category, propertyType, amenities: [], occupancyValues: [], place, suggestion, corrected }
   }
+
+  const inDistrict = (district, condition) => (district ? andOf([districtCondition(district, canonical, index), condition]) : condition)
 
   // Location dropdowns (most specific wins). They are exact picks, so no free-text expansion.
   if (filters.subArea) {
-    const entries = [{ subArea: filters.subArea, district: filters.district || '' }]
-    groups.push(entries[0].district ? andOf([districtCondition(entries[0].district), nameInAreaFields(filters.subArea)]) : nameInAreaFields(filters.subArea))
+    groups.push(inDistrict(filters.district, nameInAreaFields(filters.subArea)))
   } else if (filters.upazilla) {
-    groups.push(filters.district ? andOf([districtCondition(filters.district), nameInAreaFields(filters.upazilla)]) : nameInAreaFields(filters.upazilla))
+    groups.push(inDistrict(filters.district, nameInAreaFields(filters.upazilla)))
   } else if (filters.district) {
-    groups.push(districtCondition(filters.district))
+    groups.push(districtCondition(filters.district, canonical, index))
   } else if (filters.division) {
-    groups.push(placeCondition({ type: 'division', name: filters.division, entries: [] }, index))
+    groups.push(divisionCondition(filters.division, index, canonical))
   }
 
-  const normalized = normalizeQuery(filters.search)
+  let normalized = normalizeQuery(filters.search)
   if (normalized) {
+    if (!filters.exact) {
+      const fix = correctQuery(index, normalized, { areas: Boolean(options.correctAreas) })
+      if (fix.applied) {
+        corrected = { from: String(filters.search).trim(), to: fix.applied }
+        normalized = normalizeQuery(fix.applied)
+      }
+      suggestion = fix.suggestion
+    }
+
     const resolved = resolveQuery(index, normalized)
     place = resolved.place
-    if (place) groups.push(placeCondition(place, index))
+    if (place) groups.push(placeCondition(place, index, canonical))
 
     resolved.wordFilters.forEach((wordFilter) => {
       if (wordFilter.category && category === 'All') category = wordFilter.category
@@ -119,7 +173,6 @@ export function buildSearchPlan(filters = {}, index) {
     })
 
     if (resolved.freeText.length) groups.push(freeTextCondition(resolved.freeText))
-    if (!place && resolved.freeText.length) suggestion = suggestPlace(index, resolved.freeText.join(' '))
   }
 
   // Price: "Negotiable" listings have no comparable price, so a price range excludes them
@@ -140,6 +193,7 @@ export function buildSearchPlan(filters = {}, index) {
     occupancyValues: OCCUPANCY_FILTERS[occupancy] || [],
     place,
     suggestion,
+    corrected,
   }
 }
 

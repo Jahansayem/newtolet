@@ -21,7 +21,7 @@ import { buildListDetailsHref } from '../../lib/routePaths';
 const ListingMap = dynamic(() => import('../../components/Maps/ListingMap'), { ssr: false });
 
 const SEARCH_ERROR_FALLBACK_KEY = 'search.results.error';
-const EMPTY_SEARCH_RESULT = { properties: [], featured: [], total: 0, pageCount: 0, page: 1, place: null, suggestion: '', emptyQuery: false };
+const EMPTY_SEARCH_RESULT = { properties: [], featured: [], total: 0, pageCount: 0, page: 1, place: null, suggestion: '', corrected: null, emptyQuery: false };
 
 /** Page numbers around the current one: 1 … 4 5 [6] 7 8 … 40 */
 const getPageWindow = (page, pageCount) => {
@@ -98,6 +98,7 @@ const Homelist = ({
     ready = true,
     onPageChange = null,
     onSuggestionSelect = null,
+    onSearchExact = null,
 }) => {
     const { t, tv } = useLanguage();
     const { isLoading, list, selectedCategory, selectedPriceRange } = useContext(listcontext);
@@ -280,6 +281,25 @@ const Homelist = ({
                         {maxItems && legacyList.length > maxItems ? t('search.results.showingFirst', { count: maxItems }) : ''}
                     </p>
                 </div>
+            )}
+
+            {usesSearchDataSource && searchResult.corrected && !searchFailed && (
+                <p className='ui-note mb-4 text-sm' role='status'>
+                    {t('search.results.showingResultsFor')}{' '}
+                    <span className='font-semibold text-ink'>{searchResult.corrected.to}</span>
+                    {onSearchExact ? (
+                        <>
+                            {' · '}{t('search.results.searchInsteadFor')}{' '}
+                            <button
+                                type='button'
+                                onClick={onSearchExact}
+                                className='font-semibold text-brand underline underline-offset-2'
+                            >
+                                {searchResult.corrected.from}
+                            </button>
+                        </>
+                    ) : null}
+                </p>
             )}
 
             {searchFailed && visibleList.length === 0 && (

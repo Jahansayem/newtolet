@@ -98,6 +98,8 @@ const search = {
       placeDivision: '{name} division',
       placeArea: '{name}',
       didYouMean: 'Did you mean',
+      showingResultsFor: 'Showing results for',
+      searchInsteadFor: 'Search instead for',
       punctuationOnly: 'Type an area, district, Property ID or keyword to search.',
       featured: 'Featured',
       featuredTitle: 'Featured listings',

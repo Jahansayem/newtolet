@@ -12,6 +12,7 @@ import { logCustomerSearch } from '../../services/searchHistoryService';
 import { getPublicJobFeedOrders } from '../../services/jobFeedService';
 import { HOME_CATEGORIES } from './categoryConfig';
 import { matchesKeywordSearch } from './propertySearchCore';
+import { buildSearchHref } from './propertySearch';
 import PropertyListingCard from '../../components/PropertyListingCard';
 import ListingCardSkeleton from '../../components/ListingCardSkeleton';
 import HomeHero from './HomeHero';
@@ -132,6 +133,14 @@ const Home = () => {
     ), [list, searchQuery]);
 
     const hasActiveSearch = Boolean(searchQuery);
+
+    // /?search=... used to filter only the few listings loaded for the home page, with plain text
+    // matching. Send it to the real search (whole catalogue, place names, spelling correction).
+    useEffect(() => {
+        if (searchQuery) {
+            navigate(buildSearchHref({ search: searchQuery }), { replace: true });
+        }
+    }, [navigate, searchQuery]);
 
     // Calculate result count directly from categorySections - no separate state needed
     const resultCount = useMemo(() =>

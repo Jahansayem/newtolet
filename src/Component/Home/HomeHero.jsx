@@ -6,6 +6,7 @@ import { FiSearch } from 'react-icons/fi'
 import { HOME_CATEGORIES } from './categoryConfig'
 import { DEFAULT_SEARCH_FILTERS, buildSearchHref, getLocationOptions } from './propertySearch'
 import { useLanguage } from '../../i18n/useLanguage'
+import PlaceSuggestionList from './PlaceSuggestionList'
 
 const POPULAR_AREAS = ['Mirpur', 'Uttara', 'Dhanmondi', 'Bashundhara']
 
@@ -64,7 +65,9 @@ const HomeHero = () => {
             placeholder={t('home.hero.keywordPlaceholder')}
             className='ui-field border-transparent bg-canvas pl-10 text-ink focus:bg-white'
             autoComplete='off'
+            list={`${keywordId}-places`}
           />
+          <PlaceSuggestionList id={`${keywordId}-places`} query={keyword} />
         </div>
 
         <div>

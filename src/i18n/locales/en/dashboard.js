@@ -392,9 +392,9 @@ const dashboard = {
     },
 
     myProperties: {
-      expiresOn: 'Visible in search until {date}',
-      expiredOn: 'Expired on {date}: hidden from search until you renew it',
-      expiringSoon: 'Expires in {days} days',
+      expiresOn: 'Renewal due on {date}',
+      expiredOn: 'Renewal overdue since {date}: renew to show it is still available',
+      expiringSoon: 'Renewal due in {days} days',
       renew: 'Renew for 60 days',
       renewing: 'Renewing...',
       renewed: 'Listing renewed for 60 days.',

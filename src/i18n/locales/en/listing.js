@@ -66,7 +66,7 @@ const listing = {
       whatsapp: 'WhatsApp',
       whatsappMessage: 'Hello, I saw your listing on NewTolet (ID: {id}). Is it still available?',
       report: 'Report this listing',
-      expired: 'This listing has expired and no longer appears in search.',
+      expired: 'This listing has not been renewed recently. Confirm with the owner that it is still available.',
       mapTitle: 'Location',
       mapExact: 'Location marked by the owner.',
       mapArea: 'Approximate area. The exact address is shared by the owner.',

@@ -2,8 +2,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 
-import { createLocationIndex, resolveQuery, suggestPlace } from '../src/lib/search/locationIndex.js'
+import { correctPlaceWord, createLocationIndex, lookupPlace, resolveQuery, suggestPlace } from '../src/lib/search/locationIndex.js'
 import { buildSearchPlan, districtCondition, quote } from '../src/lib/search/queryPlan.js'
+import { DISTRICT_STORED_SPELLINGS } from '../src/lib/search/aliases.js'
 import { editDistance, isPunctuationOnly, normalizeQuery, placeKey } from '../src/lib/search/normalize.js'
 import { parseAmenityList, parsePageNumber } from '../src/lib/search/filterOptions.js'
 
@@ -29,8 +30,11 @@ test('city names mean the district, not the whole division', () => {
   for (const city of ['Sylhet', 'Chattogram', 'Dhaka']) {
     const result = plan({ search: city })
     assert.equal(result.place.type, 'district', city)
-    assert.doesNotMatch(result.logic, /Habiganj|Cox|Gazipur|Gopalganj/, city)
   }
+  // Rows saved under the division are kept only when their area is not another district.
+  assert.match(plan({ search: 'Dhaka' }).logic, /area\.not\.ilike\."Gazipur%"/)
+  assert.match(plan({ search: 'Sylhet' }).logic, /area\.not\.ilike\."Habiganj%"/)
+  assert.doesNotMatch(plan({ search: 'Dhaka' }).logic, /state_district\.ilike\."Gazipur%"/)
   assert.match(plan({ search: 'Chattogram' }).logic, /Chittagong%/) // stored spelling variant
 })
 
@@ -115,3 +119,110 @@ test('neighbourhood hints search inside their district (Bashundhara, বসু�
   assert.equal(plan({ search: 'বসুন্ধরা' }).logic, english.logic)
 })
 
+
+// ---- Spelling correction and the 64 districts ----
+
+const DISTRICTS = bundle.divisions.flatMap((division) => division.districts.map((district) => district.name))
+const districtOf = (search, options) => {
+  const result = buildSearchPlan({ category: 'All', propertyType: 'All', search }, index, options)
+  return result.place?.type === 'district' ? result.place.name : ''
+}
+
+/** Dropped letter (never the first), doubled letter, two neighbouring letters swapped. */
+const misspellings = (name) => {
+  const word = name.toLowerCase().replace(/[^a-z]/g, '')
+  const out = new Set()
+  for (let i = 1; i < word.length; i += 1) out.add(word.slice(0, i) + word.slice(i + 1))
+  for (let i = 0; i < word.length; i += 1) out.add(word.slice(0, i + 1) + word[i] + word.slice(i + 1))
+  for (let i = 1; i < word.length - 1; i += 1) out.add(word.slice(0, i) + word[i + 1] + word[i] + word.slice(i + 2))
+  out.delete(word)
+  return [...out]
+}
+
+test('the bundle has 64 districts and each one resolves by its own name', () => {
+  assert.equal(DISTRICTS.length, 64)
+  for (const district of DISTRICTS) assert.equal(districtOf(district), district, district)
+})
+
+test('every stored spelling of a district resolves to it (Chittagong, Bogra, Jashore, ...)', () => {
+  for (const [district, spellings] of Object.entries(DISTRICT_STORED_SPELLINGS)) {
+    // "Nawabganj" alone is also an upazila in Dhaka and Dinajpur, so it is not forced to a district.
+    for (const spelling of spellings.filter((entry) => entry !== 'Nawabganj')) assert.equal(districtOf(spelling), district, spelling)
+  }
+})
+
+test('a misspelled district is corrected to that district, for all 64', () => {
+  let checked = 0
+  for (const district of DISTRICTS) {
+    for (const typo of misspellings(district)) {
+      if (typo.length < 4) continue // too short to correct safely ("fni")
+      if (lookupPlace(index, typo)) continue // the typo is itself a real place name
+      assert.equal(districtOf(typo), district, `${typo} -> ${district}`)
+      checked += 1
+    }
+  }
+  assert.ok(checked > 1300, `only ${checked} misspellings checked`)
+})
+
+test('typed examples: Dhka, Daka, DHA KAKA, Chitagong, ডাকা', () => {
+  for (const typed of ['Dhka', 'Daka', 'Dhakka', 'Dhaak', 'DHA KAKA', 'ডাকা']) assert.equal(districtOf(typed), 'Dhaka', typed)
+  assert.equal(districtOf('Chitagong'), 'Chattogram')
+  assert.equal(districtOf('Comila'), 'Comilla')
+  assert.equal(districtOf('Sylet'), 'Sylhet')
+  const result = plan({ search: 'Dhka' })
+  assert.deepEqual(result.corrected, { from: 'Dhka', to: 'Dhaka' })
+  assert.equal(result.logic, plan({ search: 'Dhaka' }).logic)
+})
+
+test('a typo next to other words is corrected and the other words are kept', () => {
+  const withArea = plan({ search: 'dhka mirpur' })
+  assert.equal(withArea.place.name, 'Dhaka')
+  assert.match(withArea.logic, /%mirpur%/)
+  const withFilters = plan({ search: 'family flat dhka' })
+  assert.equal(withFilters.category, 'Family')
+  assert.equal(withFilters.propertyType, 'Apartment')
+  assert.equal(withFilters.corrected.to, 'family flat Dhaka')
+})
+
+test('exact=1 searches the words as typed', () => {
+  const result = plan({ search: 'Dhka', exact: '1' })
+  assert.equal(result.corrected, null)
+  assert.equal(result.place, null)
+  assert.match(result.logic, /%dhka%/)
+})
+
+test('area typos are suggested first and applied only on the zero-result retry', () => {
+  const first = plan({ search: 'Uttra' })
+  assert.equal(first.corrected, null)
+  assert.equal(first.suggestion, 'Uttara')
+  const retry = buildSearchPlan({ category: 'All', propertyType: 'All', search: 'Uttra' }, index, { correctAreas: true })
+  assert.equal(retry.place.name, 'Uttara')
+  assert.deepEqual(retry.corrected, { from: 'Uttra', to: 'Uttara' })
+})
+
+test('ordinary words are left alone', () => {
+  for (const word of ['rooftop', 'garden', 'sadar', 'bazar', 'road', 'north', 'market', 'balcony', 'school', 'college', 'furnished', 'negotiable', 'security']) {
+    assert.equal(correctPlaceWord(index, word), null, word)
+  }
+  assert.equal(plan({ search: 'rajshahi sadar' }).corrected, null)
+})
+
+test('with the canonical columns, districts and divisions match exactly', () => {
+  const canonical = (filters) => buildSearchPlan({ category: 'All', propertyType: 'All', ...filters }, index, { canonical: true }).logic
+  assert.equal(canonical({ search: 'Jessore' }), 'search_district.eq."Jessore"')
+  assert.equal(canonical({ search: 'jashore' }), 'search_district.eq."Jessore"')
+  assert.equal(canonical({ search: 'Jesore' }), 'search_district.eq."Jessore"')
+  assert.equal(canonical({ district: "Cox's Bazar" }), 'search_district.eq."Cox\'s Bazar"')
+  assert.equal(canonical({ division: 'Khulna' }), 'search_division.eq."Khulna"')
+  assert.equal(canonical({ search: 'Uttara' }), 'and(search_district.eq."Dhaka",or(area.ilike."%Uttara%",sub_area.ilike."%Uttara%"))')
+  assert.doesNotMatch(canonical({ search: 'Rajshahi' }), /state_district/)
+})
+
+test('without the canonical columns, a district also finds rows saved under its division', () => {
+  const jessore = plan({ search: 'Jessore' }).logic
+  assert.match(jessore, /state_district\.ilike\."Jessore%"/)
+  assert.match(jessore, /and\(state_district\.ilike\."Khulna%",or\(area\.ilike\."Jessore%",area\.ilike\."Jashore%"\)\)/)
+  const khulna = plan({ search: 'Khulna' }).logic
+  assert.match(khulna, /area\.not\.ilike\."Jashore%"/)
+  assert.match(khulna, /area\.not\.ilike\."Kushtia%"/)
+})

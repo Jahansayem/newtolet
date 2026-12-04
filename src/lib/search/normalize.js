@@ -29,20 +29,29 @@ export const placeKey = (name = '') =>
     .toLowerCase()
     .replace(/[^\p{L}\p{M}\p{N}]+/gu, '')
 
-/** Classic Levenshtein distance, early exit above `max`. */
+/**
+ * Edit distance where swapping two neighbouring letters counts as one edit ("dhaak" -> "dhaka"),
+ * like a missing, extra or wrong letter. Early exit above `max`.
+ */
 export function editDistance(left = '', right = '', max = Infinity) {
   if (left === right) return 0
   if (Math.abs(left.length - right.length) > max) return max + 1
+  let beforePrevious = null
   let previous = Array.from({ length: right.length + 1 }, (_, index) => index)
   for (let i = 1; i <= left.length; i += 1) {
     const current = [i]
     let rowMin = current[0]
     for (let j = 1; j <= right.length; j += 1) {
       const cost = left[i - 1] === right[j - 1] ? 0 : 1
-      current[j] = Math.min(previous[j] + 1, current[j - 1] + 1, previous[j - 1] + cost)
-      rowMin = Math.min(rowMin, current[j])
+      let value = Math.min(previous[j] + 1, current[j - 1] + 1, previous[j - 1] + cost)
+      if (beforePrevious && i > 1 && j > 1 && left[i - 1] === right[j - 2] && left[i - 2] === right[j - 1]) {
+        value = Math.min(value, beforePrevious[j - 2] + 1)
+      }
+      current[j] = value
+      rowMin = Math.min(rowMin, value)
     }
-    if (rowMin > max) return max + 1
+    if (rowMin > max && (!beforePrevious || Math.min(...previous) > max)) return max + 1
+    beforePrevious = previous
     previous = current
   }
   return previous[right.length]

@@ -18,6 +18,7 @@ import { getRoutePage } from '../../lib/routePaths'
 import { DEFAULT_SEARCH_FILTERS } from './propertySearchCore'
 import { HOME_CATEGORIES } from './categoryConfig'
 import { useLanguage } from '../../i18n/useLanguage'
+import PlaceSuggestionList from './PlaceSuggestionList'
 
 const FOCUSABLE_SELECTOR =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
@@ -375,7 +376,9 @@ export default function NavSearchOverlay({
                   placeholder={t('search.overlay.keywordPlaceholder')}
                   aria-label={t('search.overlay.keywordLabel')}
                   className='ui-field pl-10'
+                  list='nav-search-places-desktop'
                 />
+                <PlaceSuggestionList id='nav-search-places-desktop' query={searchQuery} />
               </div>
 
               {renderFields('desktop')}
@@ -430,7 +433,9 @@ export default function NavSearchOverlay({
               value={searchQuery}
               onChange={(event) => setSearchQuery(event.target.value)}
               autoFocus
+              list='nav-search-places-mobile'
             />
+            <PlaceSuggestionList id='nav-search-places-mobile' query={searchQuery} />
             {searchQuery ? (
               <button
                 type='button'

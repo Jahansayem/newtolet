@@ -1,7 +1,7 @@
 // Location index over the bundle (divisions > districts > upazillas/areas > sub-areas) and the
 // query resolver used by the listing search. Pure: the caller passes the bundle JSON in.
-import { editDistance, placeKey } from './normalize.js'
-import { areaHint, isStopword, placeAlias, wordFilter } from './aliases.js'
+import { editDistance, normalizeQuery, placeKey } from './normalize.js'
+import { areaHint, areaHintEntries, isNeverCorrected, isStopword, placeAlias, placeAliasEntries, wordFilter } from './aliases.js'
 
 const pushTo = (map, key, value) => {
   if (!key) return
@@ -53,7 +53,23 @@ export function createLocationIndex(locationData = {}) {
     districtsByDivision.set(division.name, districtNames)
   }
 
-  return { divisions, districts, upazillas, subAreas, districtsByDivision, suggestionNames }
+  // Typo-correction pool: comparison key -> { name, level }. Level 0 = district/division (safe to
+  // correct straight away), 1 = upazilla/area, 2 = neighbourhood. Aliases and Bangla names are in
+  // the pool too, so "chitagong" and "ডাকা" find their place.
+  const corrections = new Map()
+  const addCorrection = (key, name, level) => {
+    if (!key) return
+    const existing = corrections.get(key)
+    if (!existing || level < existing.level) corrections.set(key, { name, level })
+  }
+  const levelOf = (key) => (districts.has(key) || divisions.has(key) ? 0 : upazillas.has(key) ? 1 : 2)
+  for (const [key, entries] of divisions) addCorrection(key, entries[0].division, 0)
+  for (const [key, entries] of districts) addCorrection(key, entries[0].district, 0)
+  for (const [key, entries] of upazillas) addCorrection(key, entries[0].upazilla, 1)
+  for (const [key, name] of areaHintEntries()) addCorrection(key, name, 2)
+  for (const [key, english] of placeAliasEntries()) addCorrection(key, english, levelOf(placeKey(english)))
+
+  return { divisions, districts, upazillas, subAreas, districtsByDivision, suggestionNames, corrections }
 }
 
 /**
@@ -131,4 +147,108 @@ export function suggestPlace(index, normalizedQuery = '') {
   }
 
   return bestDistance <= maxDistance ? best : ''
+}
+
+/**
+ * Closest known place for one misspelled word, or null. Needs 4+ characters; allows 1 edit
+ * (2 for 7+ characters). The nearest name wins, then district before area. `ambiguous` is set
+ * when two different places are equally close, so the caller suggests instead of correcting.
+ *
+ * @returns {null | { name: string, level: 0|1|2, distance: number, ambiguous: boolean }}
+ */
+export function correctPlaceWord(index, word = '') {
+  const key = placeKey(word)
+  if (key.length < 4 || /\d/.test(key) || isNeverCorrected(key)) return null
+  if (lookupPlace(index, word)) return null
+
+  const maxDistance = key.length >= 7 ? 2 : 1
+  let best = null
+
+  for (const [nameKey, entry] of index.corrections) {
+    const distance = editDistance(key, nameKey, maxDistance)
+    if (distance > maxDistance) continue
+    // Nearest first, then district before area, then the name that starts with the same letter
+    // (people rarely mistype the first letter: "mherpur" is Meherpur, not Sherpur).
+    const rank = distance * 100 + entry.level * 10 + (nameKey[0] === key[0] ? 0 : 1)
+    if (!best || rank < best.rank) {
+      best = { name: entry.name, level: entry.level, distance, rank, ambiguous: false }
+    } else if (rank === best.rank && entry.name !== best.name) {
+      best.ambiguous = true
+    }
+  }
+
+  if (!best) return null
+  const { rank: _rank, ...result } = best
+  return result
+}
+
+/**
+ * Spell-corrects the words of a query that did not resolve to anything ("dhka mirpur" ->
+ * "Dhaka mirpur"). District and division typos are applied straight away; area-level typos only
+ * when `areas` is set (the caller does that after the literal search found nothing).
+ *
+ * @returns {{ applied: string, suggestion: string }} corrected query text, '' when unchanged
+ */
+export function correctQuery(index, normalizedQuery = '', { areas = false } = {}) {
+  const tokens = normalizedQuery.split(' ').filter(Boolean)
+  const unresolved = new Set(resolveQuery(index, normalizedQuery).freeText)
+  // A district split by a stray space ("dha kaka", "syl het"): join two neighbouring unknown words.
+  const merged = []
+  for (let position = 0; position < tokens.length; position += 1) {
+    const [first, second] = [tokens[position], tokens[position + 1]]
+    const pairFix =
+      second && unresolved.has(first) && unresolved.has(second) && !correctPlaceWord(index, first) && !correctPlaceWord(index, second)
+        ? correctPlaceWord(index, first + second)
+        : null
+    if (pairFix && pairFix.level === 0 && !pairFix.ambiguous) {
+      merged.push({ token: pairFix.name, fix: pairFix })
+      position += 1
+    } else {
+      merged.push({ token: first, fix: unresolved.has(first) ? correctPlaceWord(index, first) : null })
+    }
+  }
+
+  const applied = merged.map(({ token }) => token)
+  const suggested = [...applied]
+  let didApply = merged.length < tokens.length
+  let didSuggest = false
+
+  merged.forEach(({ token, fix }, position) => {
+    if (!fix || fix.name === token) return
+    suggested[position] = fix.name
+    didSuggest = true
+    if (!fix.ambiguous && (fix.level === 0 || areas)) {
+      applied[position] = fix.name
+      didApply = true
+    }
+  })
+
+  return {
+    applied: didApply ? applied.join(' ') : '',
+    suggestion: didSuggest && !didApply ? suggested.join(' ') : '',
+  }
+}
+
+/**
+ * Completions for the word being typed: places whose name starts with it (districts first), then
+ * the spelling fix for it if there is one. Earlier words are kept: "flat dha" -> "flat Dhaka".
+ */
+export function suggestPlaces(index, text = '', limit = 8) {
+  const words = normalizeQuery(text).split(' ').filter(Boolean)
+  const last = words.pop() || ''
+  const key = placeKey(last)
+  if (key.length < 2) return []
+
+  const matches = []
+  for (const [nameKey, entry] of index.corrections) {
+    if (nameKey.startsWith(key) && placeKey(entry.name) !== key) matches.push(entry)
+  }
+  matches.sort((a, b) => a.level - b.level || a.name.length - b.name.length || a.name.localeCompare(b.name))
+
+  const names = [...new Set(matches.map((entry) => entry.name))]
+  const fix = correctPlaceWord(index, last)
+  if (fix && !names.includes(fix.name)) names.push(fix.name)
+
+  const prefix = words.length ? `${words.join(' ')} ` : ''
+  return names.slice(0, limit).map((name) => `${prefix}${name}`)
 }

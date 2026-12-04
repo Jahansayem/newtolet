@@ -47,7 +47,8 @@ const ENGLISH_SPELLINGS = {
   barisal: 'Barishal', bogra: 'Bogura', jashore: 'Jessore', cumilla: 'Comilla',
   maulvibazar: 'Moulvibazar', moulvibaza: 'Moulvibazar', coxbazar: "Cox's Bazar", coxsbazar: "Cox's Bazar",
   chapainawabgonj: 'Chapainawabganj', chapai: 'Chapainawabganj', netrakona: 'Netrokona',
-  jhalakathi: 'Jhalokati', jhalokathi: 'Jhalokati', dakshinkhan: 'Daskhinkhan', dakkhinkhan: 'Daskhinkhan',
+  jhalakathi: 'Jhalokati', jhalokathi: 'Jhalokati', khagrachhari: 'Khagrachari', khagrachori: 'Khagrachari',
+  sylet: 'Sylhet', rajsahi: 'Rajshahi', mymensing: 'Mymensingh', maimansingh: 'Mymensingh', dakshinkhan: 'Daskhinkhan', dakkhinkhan: 'Daskhinkhan',
   muhammadpur: 'Mohammadpur', mohammedpur: 'Mohammadpur', dhanmondhi: 'Dhanmondi',
   bashundhararesidentialarea: 'Bashundhara', bosundhora: 'Bashundhara', motijhil: 'Motijheel',
   khilgaon: 'Khilgaon', tejgaon: 'Tejgaon', narayangonj: 'Narayanganj', gazipur: 'Gazipur',
@@ -63,7 +64,8 @@ export const DISTRICT_STORED_SPELLINGS = Object.freeze({
   Comilla: ['Cumilla'],
   Moulvibazar: ['Maulvibazar', 'Moulvi Bazar', 'Moulvibaza'],
   "Cox's Bazar": ['Coxs Bazar', 'Cox Bazar'],
-  Chapainawabganj: ['Chapai Nawabganj', 'Chapainababganj'],
+  Chapainawabganj: ['Chapai Nawabganj', 'Chapainababganj', 'Nawabganj'],
+  Khagrachari: ['Khagrachhari'],
   Netrokona: ['Netrakona'],
   Jhalokati: ['Jhalakathi', 'Jhalokathi'],
 })
@@ -91,10 +93,26 @@ export const placeAlias = (text = '') => {
   return BANGLA_BY_KEY.get(key) || ENGLISH_BY_KEY.get(key) || ''
 }
 
+/** Every alias as [comparison key, English bundle name]; feeds the typo-correction pool. */
+export const placeAliasEntries = () => [...BANGLA_BY_KEY, ...ENGLISH_BY_KEY]
+
+/** Neighbourhood hints as [comparison key, name]. */
+export const areaHintEntries = () => [...AREA_HINT_BY_KEY].map(([key, hint]) => [key, hint.name])
+
+// Generic words that sit next to place names ("Rajshahi Sadar", "New Market"). They are never
+// treated as a misspelled place: "sadar" is one letter away from "Savar".
+const NEVER_CORRECTED = new Set([
+  'sadar', 'bazar', 'bazaar', 'road', 'town', 'city', 'model', 'para', 'nagar', 'ganj', 'gonj', 'more', 'mor',
+  'gate', 'lane', 'goli', 'block', 'sector', 'house', 'floor', 'north', 'south', 'east', 'west', 'market',
+  'area', 'thana', 'zila', 'zilla', 'upazila', 'upazilla', 'district', 'division', 'bangladesh',
+])
+
+export const isNeverCorrected = (token = '') => NEVER_CORRECTED.has(token)
+
 // Words that are not a place and carry no filter: dropped from keyword matching.
 const STOPWORDS = new Set([
   'rent', 'rental', 'rents', 'for', 'in', 'at', 'near', 'the', 'a', 'an', 'to', 'let', 'tolet', 'house',
-  'home', 'property', 'properties', 'available', 'vara', 'bhara', 'basa', 'bari', 'and', 'with', 'of',
+  'home', 'property', 'properties', 'available', 'vara', 'bhara', 'basa', 'basha', 'bari', 'and', 'with', 'of',
   'বাসা', 'ভাড়া', 'ভারা', 'টুলেট', 'টু', 'লেট', 'জন্য', 'এ', 'এর', 'ও', 'বাড়ি', 'বাড়ী', 'খালি',
 ])
 

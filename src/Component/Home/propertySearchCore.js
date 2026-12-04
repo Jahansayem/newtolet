@@ -20,6 +20,8 @@ export const DEFAULT_SEARCH_FILTERS = {
   // '1' = a rent range also shows Negotiable / price-on-request listings.
   includeNegotiable: '',
   sort: 'newest',
+  // '1' = search the words exactly as typed (the visitor declined a spelling correction).
+  exact: '',
 }
 
 // "ID: 100001" (as shown on cards) and "#100001" both match the stored number.

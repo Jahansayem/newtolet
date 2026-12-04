@@ -13,6 +13,7 @@ import {
 } from './propertySearch'
 import { parseAmenityList } from '../../lib/search/filterOptions.js'
 import { useLanguage } from '../../i18n/useLanguage'
+import PlaceSuggestionList from './PlaceSuggestionList'
 
 const SECONDARY_KEYS = ['district', 'upazilla', 'subArea', 'propertyType', 'occupancy', 'amenities']
 
@@ -86,7 +87,9 @@ const PropertySearchForm = ({
               onChange={handleChange('search')}
               placeholder={t('search.form.keywordPlaceholder')}
               className='ui-field pl-10'
+              list={fieldId('keyword-places')}
             />
+            <PlaceSuggestionList id={fieldId('keyword-places')} query={filters.search} />
           </div>
         </div>
 

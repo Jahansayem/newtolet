@@ -365,6 +365,7 @@ const Propertylist2 = () => {
           onPageChange={handlePageChange}
           onResultsChange={setResultCount}
           onSuggestionSelect={(suggestion) => applyNextFilters(updateSearchFilters(committedSearchFilters, 'search', suggestion), { syncUrl: true })}
+          onSearchExact={() => applyNextFilters({ ...committedSearchFilters, exact: '1' }, { syncUrl: true, replace: true })}
         />
       )}
 

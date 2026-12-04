@@ -14,6 +14,7 @@ import {
 } from './propertySearchCore'
 import { compareActivePinnedFirst } from '../../utils/propertyPinning'
 import { placeKey } from '../../lib/search/normalize.js'
+import { placeAlias } from '../../lib/search/aliases.js'
 import {
   BATHROOM_FILTER_OPTIONS,
   OCCUPANCY_FILTER_KEYS,
@@ -73,6 +74,7 @@ const SEARCH_PARAM_KEYS = [
   'occupancy',
   'includeNegotiable',
   'sort',
+  'exact',
   // Pagination lives in the URL too; any filter change drops it (back to page 1).
   'page',
 ]
@@ -295,7 +297,10 @@ export const getSearchRouteContext = (pathname = '', routeParams = {}) => {
 
 const getCanonicalLocationValue = (lookup, value = '') => {
   const key = normalizeText(value)
-  return key ? lookup[key] || value.trim() : ''
+  if (!key) return ''
+  // Other spellings and Bangla names ("Chittagong", "Bogra", "ঢাকা") map to the bundle's name, so a
+  // link such as ?district=Chittagong keeps its location instead of losing it.
+  return lookup[key] || lookup[normalizeText(placeAlias(value))] || value.trim()
 }
 
 const buildLocationTrail = (filters) => {
@@ -385,6 +390,7 @@ export const parseSearchFilters = (paramsLike, routeContext = null) => {
     occupancy: getValue(paramsLike, 'occupancy').trim().toLowerCase(),
     includeNegotiable: getValue(paramsLike, 'includeNegotiable') === '1' ? '1' : '',
     sort: getValue(paramsLike, 'sort').trim(),
+    exact: getValue(paramsLike, 'exact') === '1' ? '1' : '',
   }
 
   nextFilters.category = HOME_CATEGORIES.includes(nextFilters.category)
@@ -462,6 +468,11 @@ export const updateSearchFilters = (filters, key, value) => {
 
   if (key === 'sort' && !SORT_OPTIONS.some((option) => option.value === nextFilters.sort)) {
     nextFilters.sort = DEFAULT_SEARCH_FILTERS.sort
+  }
+
+  // New search words get spelling correction again; `exact` only belongs to the words it was set for.
+  if (key === 'search') {
+    nextFilters.exact = ''
   }
 
   // When division changes, clear downstream filters

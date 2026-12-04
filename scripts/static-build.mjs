@@ -30,7 +30,8 @@ function runNextBuild() {
       cwd: rootDir,
       stdio: 'inherit',
       env: { ...process.env, NODE_ENV: 'production' },
-      shell: true,
+      // On macOS/Linux `sh -c "npm run build:next"` must stay one argument; a shell would split it.
+      shell: isWindows,
     })
 
     child.on('error', reject)

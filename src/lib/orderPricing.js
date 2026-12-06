@@ -1,4 +1,7 @@
-// Order Home service charge shown on the website. Display only.
+// Order Home service charge shown on the website. Display only: the amount that
+// is actually charged comes from the database function order_home_pricing()
+// (supabase/migrations/20261118100000_order_eps_payment.sql). Change both
+// together; tests/orderPricing.test.mjs fails when they drift apart.
 // Pure module, safe for node --test.
 
 export const ORDER_REGULAR_PRICE_BDT = 1000
@@ -14,3 +17,6 @@ export const getOrderPricing = () => {
     hasDiscount: payable < ORDER_REGULAR_PRICE_BDT,
   }
 }
+
+/** An order the customer still has to pay for. */
+export const isOrderAwaitingPayment = (order) => order?.status === 'pending_payment'

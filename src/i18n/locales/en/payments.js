@@ -109,6 +109,21 @@ const payments = {
       },
       goToDashboard: 'Go to Dashboard',
       tryAgain: 'Try Again',
+      order: {
+        status: {
+          awaiting_admin_approval: {
+            title: 'Payment Under Review',
+            description:
+              'Your payment was received and is being reviewed by our team. Your order will be updated as soon as the review is done.',
+          },
+          credited: {
+            title: 'Order Paid',
+            description:
+              'Your payment was successful and your order is confirmed. Our team will start searching and contact you soon.',
+          },
+        },
+        goToMyOrders: 'Go to My Orders',
+      },
     },
     history: {
       totalTransactions: 'Total Transactions',
@@ -142,6 +157,65 @@ const payments = {
         method: 'Payment Method',
         creditsPurchased: 'Credits Purchased',
         package: 'Package',
+      },
+    },
+    link: {
+      pageTitle: 'Pay NewTolet',
+      loading: 'Loading your payment…',
+      verifying: 'Confirming your payment…',
+      verifyingHint: 'This takes a few seconds. Please keep this page open.',
+      amountLabel: 'Amount to pay',
+      forLabel: 'For',
+      greeting: 'Hello {name},',
+      nameLabel: 'Your name',
+      phoneLabel: 'Mobile number',
+      phoneHint: 'Bangladeshi number, for example 017XXXXXXXX.',
+      payButton: 'Pay ৳{amount}',
+      starting: 'Opening secure payment…',
+      methods: 'Card, bKash, Nagad, Rocket and other methods through EPS',
+      secure: 'You pay on the secure EPS page. NewTolet never sees your card or wallet PIN.',
+      epsBadgeAlt: 'Payment methods accepted through EPS',
+      tryAgain: 'Try again',
+      checkAgain: 'Check again',
+      support: 'Need help? Call or WhatsApp NewTolet support.',
+      errors: {
+        nameRequired: 'Please enter your name.',
+        phoneInvalid: 'Please enter a valid Bangladeshi mobile number (01XXXXXXXXX).',
+        startFailed: 'The payment could not be started. Please try again.',
+        loadFailed: 'This payment link could not be loaded. Check your connection and try again.',
+      },
+      notFound: {
+        title: 'Payment link not found',
+        description: 'Check that the full link was copied, or ask NewTolet to send it again.',
+      },
+      closed: {
+        title: 'This link is no longer active',
+        description: 'NewTolet has cancelled this payment link. Please ask for a new one if you still need to pay.',
+      },
+      paid: {
+        title: 'Payment received',
+        description: 'Thank you. NewTolet has received your payment.',
+        amount: 'Amount paid',
+        method: 'Paid with',
+        transaction: 'Transaction ID',
+        date: 'Date',
+        keep: 'Keep this page or take a screenshot for your records.',
+      },
+      review: {
+        title: 'Payment received, being checked',
+        description: 'Your payment reached us and our team is checking it. You do not need to pay again.',
+      },
+      pending: {
+        title: 'Waiting for confirmation',
+        description: 'The gateway has not confirmed this payment yet. If you paid, wait a moment and check again.',
+      },
+      failed: {
+        title: 'Payment was not completed',
+        description: 'No money was taken for this attempt. You can try again.',
+      },
+      cancelled: {
+        title: 'Payment cancelled',
+        description: 'You left the payment page before paying. You can try again when you are ready.',
       },
     },
     book: {

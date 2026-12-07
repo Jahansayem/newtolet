@@ -42,7 +42,7 @@ const Screen3Location = () => {
           className={`w-full px-3 md:px-4 py-2.5 md:py-3 text-sm md:text-base border-2 rounded-lg focus:outline-none transition-all ${
             errors.state_district
               ? 'border-red-500 focus:ring-2 focus:ring-red-500'
-              : 'border-gray-300 focus:ring-2 focus:ring-blue-500'
+              : 'border-gray-300 focus:ring-2 focus:ring-primary-500'
           }`}
           placeholder={t('addProperty.placeholders.stateDistrict')}
         />
@@ -63,7 +63,7 @@ const Screen3Location = () => {
           className={`w-full px-3 md:px-4 py-2.5 md:py-3 text-sm md:text-base border-2 rounded-lg focus:outline-none transition-all ${
             errors.area
               ? 'border-red-500 focus:ring-2 focus:ring-red-500'
-              : 'border-gray-300 focus:ring-2 focus:ring-blue-500'
+              : 'border-gray-300 focus:ring-2 focus:ring-primary-500'
           }`}
           placeholder={t('addProperty.placeholders.area')}
         />
@@ -88,7 +88,7 @@ const Screen3Location = () => {
             className={`flex-1 px-3 md:px-4 py-2.5 md:py-3 text-sm md:text-base border-2 border-l-0 rounded-r-lg focus:outline-none transition-all ${
               errors.contact_number
                 ? 'border-red-500 focus:ring-2 focus:ring-red-500'
-                : 'border-gray-300 focus:ring-2 focus:ring-blue-500'
+                : 'border-gray-300 focus:ring-2 focus:ring-primary-500'
             }`}
             placeholder={t('addProperty.placeholders.contactNumber')}
           />
@@ -112,7 +112,7 @@ const Screen3Location = () => {
           className={`w-full px-3 md:px-4 py-2.5 md:py-3 text-sm md:text-base border-2 rounded-lg focus:outline-none transition-all resize-none ${
             errors.short_description
               ? 'border-red-500 focus:ring-2 focus:ring-red-500'
-              : 'border-gray-300 focus:ring-2 focus:ring-blue-500'
+              : 'border-gray-300 focus:ring-2 focus:ring-primary-500'
           }`}
           rows='4'
           placeholder={t('addProperty.placeholders.shortDescription')}
@@ -130,7 +130,7 @@ const Screen3Location = () => {
         <button
           type='button'
           onClick={() => setShowLocationPicker(true)}
-          className='w-full px-4 md:px-6 py-2.5 md:py-3 bg-blue-600 text-white text-sm md:text-base font-semibold rounded-lg hover:bg-blue-700 transition-all flex items-center justify-center gap-2'
+          className='w-full px-4 md:px-6 py-2.5 md:py-3 bg-primary-600 text-white text-sm md:text-base font-semibold rounded-lg hover:bg-primary-700 transition-all flex items-center justify-center gap-2'
         >
           <svg
             className='w-4 h-4 md:w-5 md:h-5'
@@ -154,17 +154,17 @@ const Screen3Location = () => {
 
       {/* Live Map Preview - Shows when coordinates are set */}
       {formData.lat && formData.lng && (
-        <div className='bg-white border-2 border-blue-200 rounded-lg p-4'>
+        <div className='bg-white border-2 border-primary-200 rounded-lg p-4'>
           <div className='flex items-center justify-between mb-3'>
             <h3 className='text-base md:text-lg font-semibold text-gray-800 flex items-center gap-2'>
-              <FiMapPin className='text-blue-600' />
+              <FiMapPin className='text-primary-600' />
               {t('addProperty.location.preview')}
             </h3>
             <a
               href={`https://www.google.com/maps?q=${formData.lat},${formData.lng}`}
               target='_blank'
               rel='noopener noreferrer'
-              className='text-blue-600 hover:text-blue-700 text-sm font-medium flex items-center gap-1'
+              className='text-primary-600 hover:text-primary-700 text-sm font-medium flex items-center gap-1'
             >
               {t('addProperty.location.openInGoogleMaps')}
               <FiExternalLink size={14} />
@@ -189,9 +189,9 @@ const Screen3Location = () => {
             <div className='mt-3 p-3 bg-gray-50 rounded-lg'>
               <p className='text-sm text-gray-700'>
                 <span className='font-medium'>{t('addProperty.location.address')}</span>{' '}
-                {formData.area && <span className='text-blue-600'>{formData.area}</span>}
+                {formData.area && <span className='text-primary-600'>{formData.area}</span>}
                 {formData.area && formData.state_district && <span>, </span>}
-                {formData.state_district && <span className='text-blue-600'>{formData.state_district}</span>}
+                {formData.state_district && <span className='text-primary-600'>{formData.state_district}</span>}
               </p>
               {formData.sector && (
                 <p className='text-xs text-gray-600 mt-1'>
@@ -210,7 +210,7 @@ const Screen3Location = () => {
         <button
           type='button'
           onClick={() => setShowOptional(!showOptional)}
-          className='flex items-center gap-2 text-blue-600 font-semibold hover:text-blue-700'
+          className='flex items-center gap-2 text-primary-600 font-semibold hover:text-primary-700'
         >
           <svg
             className={`w-5 h-5 transition-transform ${
@@ -239,7 +239,7 @@ const Screen3Location = () => {
                 type='number'
                 value={formData.sector}
                 onChange={(e) => updateFormData({ sector: e.target.value })}
-                className='w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500'
+                className='w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500'
                 placeholder={t('addProperty.placeholders.sector')}
                 min='1'
               />
@@ -254,7 +254,7 @@ const Screen3Location = () => {
                 type='text'
                 value={formData.road}
                 onChange={(e) => updateFormData({ road: e.target.value })}
-                className='w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500'
+                className='w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500'
                 placeholder={t('addProperty.placeholders.road')}
               />
             </div>
@@ -268,7 +268,7 @@ const Screen3Location = () => {
                 type='text'
                 value={formData.house_plot}
                 onChange={(e) => updateFormData({ house_plot: e.target.value })}
-                className='w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500'
+                className='w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500'
                 placeholder={t('addProperty.placeholders.housePlot')}
               />
             </div>
@@ -277,8 +277,8 @@ const Screen3Location = () => {
       </div>
 
       {/* Info Box */}
-      <div className='bg-blue-50 border border-blue-200 rounded-lg p-3 md:p-4'>
-        <p className='text-xs md:text-sm text-blue-800'>
+      <div className='bg-primary-50 border border-primary-200 rounded-lg p-3 md:p-4'>
+        <p className='text-xs md:text-sm text-primary-800'>
           💡 <strong>{t('addProperty.tips.label')}</strong> {t('addProperty.location.tip')}
         </p>
       </div>

@@ -1,0 +1,14 @@
+[Unit]
+Description=NewTolet promo call dialer
+After=network.target freeswitch.service
+
+[Service]
+User=hotline
+Group=hotline
+WorkingDirectory=/home/hotline/promo-api
+ExecStart=/usr/bin/php /home/hotline/promo-api/worker.php
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

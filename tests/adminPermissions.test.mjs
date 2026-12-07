@@ -13,10 +13,10 @@ import {
 // These counts are asserted against public.admin_role_permissions by
 // scripts/deploy/supabase-selfhost/rls-tests.sql (T0.2). Change both together.
 test('per-role permission counts match the SQL seed', () => {
-  assert.equal(ROLE_PERMISSIONS.super_admin.length, 19)
-  assert.equal(ROLE_PERMISSIONS.moderator.length, 10)
-  assert.equal(ROLE_PERMISSIONS.finance.length, 8)
-  assert.equal(ROLE_PERMISSIONS.support.length, 7)
+  assert.equal(ROLE_PERMISSIONS.super_admin.length, 22)
+  assert.equal(ROLE_PERMISSIONS.moderator.length, 12)
+  assert.equal(ROLE_PERMISSIONS.finance.length, 10)
+  assert.equal(ROLE_PERMISSIONS.support.length, 8)
   assert.equal(ROLE_PERMISSIONS.content_manager.length, 5)
 })
 

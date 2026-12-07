@@ -124,7 +124,7 @@ const AdminAnalyticsSection = () => {
       </section>
 
       {status === 'error' ? (
-        <InlineAlert variant={error?.permissionDenied ? 'permission' : 'danger'} title="Analytics could not be loaded" action={<Button size="sm" onClick={() => void load()}>Retry</Button>}>
+        <InlineAlert variant={error?.permissionDenied ? 'permission' : 'danger'} title="Analytics could not be loaded" action={{ label: 'Retry', onClick: () => void load() }}>
           {error?.message}
         </InlineAlert>
       ) : null}
@@ -134,18 +134,36 @@ const AdminAnalyticsSection = () => {
         </InlineAlert>
       ) : null}
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="New listings" value={listings?.data?.totals.created} hint={`${listings?.data?.totals.approved ?? 0} approved · ${listings?.data?.totals.pending ?? 0} pending`} icon={<FiHome />} loading={loading} error={listings?.error} />
-        <StatCard label="Credited payments" value={payments?.data ? money(payments.data.amountTotal) : undefined} hint={payments?.data ? `${payments.data.count} payments · ${payments.data.creditsTotal} credits` : null} icon={<FiCreditCard />} loading={loading} error={payments?.error} tone="success" />
-        <StatCard label="New accounts" value={signups?.data?.count} icon={<FiUserPlus />} loading={loading} error={signups?.error} />
-        <StatCard
-          label="Moderation backlog"
-          value={queues?.data ? (queues.data.pendingProperties ?? 0) + (queues.data.pendingFeedback ?? 0) : undefined}
-          hint={queues?.data ? `${queues.data.pendingProperties ?? 0} listings · ${queues.data.pendingFeedback ?? 0} feedback · ${queues.data.awaitingPayments ?? 0} payments` : null}
-          loading={loading}
-          error={queues?.error}
-          tone={(queues?.data?.pendingProperties ?? 0) > 0 ? 'warning' : 'neutral'}
-        />
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,2fr)]">
+        {/* Money is the headline of the range: the teal band, white figure (gold stays reserved for action counts). */}
+        <section className="ui-band p-6" aria-labelledby="credited-heading" aria-busy={loading || undefined}>
+          <h2 id="credited-heading" className="flex items-center gap-2 text-sm font-semibold text-white">
+            <FiCreditCard aria-hidden="true" />
+            Credited payments
+          </h2>
+          {loading ? (
+            <span className="mt-4 block h-12 w-40 animate-pulse rounded-[var(--radius-chip)] bg-white/15" aria-hidden="true" />
+          ) : payments?.error ? (
+            <p className="mt-4 text-sm font-medium text-white">Unavailable. Retry above.</p>
+          ) : (
+            <p className="ui-band-figure mt-4 text-5xl !text-white">{payments?.data ? money(payments.data.amountTotal) : '—'}</p>
+          )}
+          <p className="ui-band-muted mt-3 text-sm">
+            {payments?.data ? `${payments.data.count} payments · ${payments.data.creditsTotal} credits · ${formatRangeLabel(range)}` : formatRangeLabel(range)}
+          </p>
+        </section>
+        <div className="grid gap-4 sm:grid-cols-3">
+          <StatCard label="New listings" value={listings?.data?.totals.created} hint={`${listings?.data?.totals.approved ?? 0} approved · ${listings?.data?.totals.pending ?? 0} pending`} icon={<FiHome />} loading={loading} error={listings?.error} />
+          <StatCard label="New accounts" value={signups?.data?.count} icon={<FiUserPlus />} loading={loading} error={signups?.error} />
+          <StatCard
+            label="Moderation backlog"
+            value={queues?.data ? (queues.data.pendingProperties ?? 0) + (queues.data.pendingFeedback ?? 0) : undefined}
+            hint={queues?.data ? `${queues.data.pendingProperties ?? 0} listings · ${queues.data.pendingFeedback ?? 0} feedback · ${queues.data.awaitingPayments ?? 0} payments` : null}
+            loading={loading}
+            error={queues?.error}
+            tone={(queues?.data?.pendingProperties ?? 0) > 0 ? 'warning' : 'neutral'}
+          />
+        </div>
       </div>
 
       <section aria-labelledby="trend-heading" className="ui-card space-y-4 p-5">

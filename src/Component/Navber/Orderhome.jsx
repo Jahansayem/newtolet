@@ -227,7 +227,7 @@ const Orderhome = () => {
                         </div>
 
                         {/* Quick Info Card */}
-                        <div className="bg-gradient-to-br from-blue-500 via-purple-500 to-pink-500 rounded-2xl shadow-xl p-8 text-white">
+                        <div className="bg-gradient-to-br from-primary-500 via-purple-500 to-pink-500 rounded-2xl shadow-xl p-8 text-white">
                             <h4 className="font-bold text-xl mb-4">{t('orders.inquiry.whyTitle')}</h4>
                             <ul className="space-y-3">
                                 <li className="flex items-center">
@@ -359,7 +359,7 @@ const Orderhome = () => {
                             <button
                                 type="submit"
                                 disabled={submitting}
-                                className={`w-full bg-gradient-to-r from-blue-500 via-purple-500 to-pink-500 text-white font-bold py-4 px-6 rounded-xl hover:shadow-2xl transform hover:-translate-y-1 transition-all duration-300 flex items-center justify-center space-x-2 ${submitting ? 'opacity-70 cursor-not-allowed' : ''}`}
+                                className={`w-full bg-gradient-to-r from-primary-500 via-purple-500 to-pink-500 text-white font-bold py-4 px-6 rounded-xl hover:shadow-2xl transform hover:-translate-y-1 transition-all duration-300 flex items-center justify-center space-x-2 ${submitting ? 'opacity-70 cursor-not-allowed' : ''}`}
                             >
                                 {submitting ? (
                                     <>

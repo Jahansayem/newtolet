@@ -170,19 +170,19 @@ const PaymentConfirmPage = () => {
 
   if (pageState === 'processing') {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-brand/10 to-blue-50 flex items-center justify-center px-4 py-12">
+      <div className="min-h-screen bg-gradient-to-br from-brand/10 to-primary-50 flex items-center justify-center px-4 py-12">
         <div className="relative max-w-md w-full bg-white rounded-lg shadow-2xl p-8 text-center space-y-6">
           <LanguageToggle size="sm" className="absolute right-4 top-4" />
           <div className="flex justify-center">
             <div className="relative w-20 h-20 flex items-center justify-center">
-              <div className="absolute inset-0 rounded-full border-4 border-blue-200"></div>
+              <div className="absolute inset-0 rounded-full border-4 border-primary-200"></div>
               <div className="absolute inset-0 rounded-full border-4 border-transparent border-t-primary-600 animate-spin"></div>
               <FiLoader className="text-brand text-3xl animate-spin" />
             </div>
           </div>
           <h2 className="text-2xl font-bold text-gray-900">{message}</h2>
           {displayReference ? (
-            <div className="rounded-lg border border-blue-200 bg-blue-50 p-4">
+            <div className="rounded-lg border border-primary-200 bg-primary-50 p-4">
               <p className="text-sm text-gray-600 mb-2">{t('payments.confirm.reference')}</p>
               <p className="font-mono text-gray-900 text-sm break-all">{displayReference}</p>
             </div>
@@ -195,7 +195,7 @@ const PaymentConfirmPage = () => {
   const StatusIcon = statusConfig?.icon || FiAlertCircle
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-brand/10 to-blue-50 flex items-center justify-center px-4 py-12">
+    <div className="min-h-screen bg-gradient-to-br from-brand/10 to-primary-50 flex items-center justify-center px-4 py-12">
       <div className="relative max-w-lg w-full bg-white rounded-lg shadow-2xl p-8">
         <LanguageToggle size="sm" className="absolute right-4 top-4" />
         <div className="text-center space-y-6">
@@ -254,9 +254,9 @@ const PaymentConfirmPage = () => {
           </div>
 
           {pageState === 'awaiting_admin_approval' && !isOrderPayment ? (
-            <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 text-left">
-              <p className="text-sm text-blue-900 font-medium mb-2">{t('payments.confirm.nextSteps.title')}</p>
-              <ul className="text-sm text-blue-800 space-y-1">
+            <div className="bg-primary-50 border border-primary-200 rounded-lg p-4 text-left">
+              <p className="text-sm text-primary-900 font-medium mb-2">{t('payments.confirm.nextSteps.title')}</p>
+              <ul className="text-sm text-primary-800 space-y-1">
                 <li>{t('payments.confirm.nextSteps.verified')}</li>
                 <li>{t('payments.confirm.nextSteps.threshold', { amount: AUTO_APPROVAL_THRESHOLD_BDT })}</li>
                 <li>{t('payments.confirm.nextSteps.monitor')}</li>

@@ -30,6 +30,7 @@ import Button from '../../ui/Button'
 import DataTable from '../../ui/DataTable'
 import EmptyState from '../../ui/EmptyState'
 import FilterBar from '../../ui/FilterBar'
+import NotSetUpNotice from '../NotSetUpNotice'
 import InlineAlert from '../../ui/InlineAlert'
 import Pagination from '../../ui/Pagination'
 import ReasonDialog from '../../ui/ReasonDialog'
@@ -226,9 +227,7 @@ const AdminPaymentLinksSection = () => {
       />
 
       {missingSchema ? (
-        <InlineAlert variant="warning" title="Payment links are not set up on this database yet">
-          Apply supabase/migrations/20261119090000_payment_links.sql, then refresh.
-        </InlineAlert>
+        <NotSetUpNotice what="Payment links" migration="supabase/migrations/20261119090000_payment_links.sql" />
       ) : (
         <>
           <DataTable

@@ -12,6 +12,7 @@ import InlineAlert from './InlineAlert'
  *  - below md: a list of cards built from the same columns (dt/dd pairs)
  *
  * columns: [{ key, header, render?(row), sortable?, align?: 'left'|'right', hideBelow?: 'lg', hideOnCard?, cardLabel?, width? }]
+ *   hideBelow only affects the table; set hideOnCard to leave a column off the phone card as well.
  * sort: { key, direction: 'asc'|'desc' }, onSortChange(nextSort)
  * selection: selectable, selectedKeys (Set), onSelectionChange(Set), getRowLabel(row)
  * states: loading, error ({message, retryable}), onRetry, empty (node)
@@ -92,7 +93,7 @@ export default function DataTable({
     if (hasRows) return null
     if (loading) return <div className="p-4" aria-hidden="true"><SkeletonRows rows={skeletonRows} cols={Math.min(columns.length || 3, 5)} /></div>
     if (error) return <div className="p-4">{errorAlert}</div>
-    if (rows.length === 0) return <div className="p-6 text-center text-sm text-muted">{empty || 'Nothing to show.'}</div>
+    if (rows.length === 0) return <div className="p-2 text-center text-sm text-muted [&>[role=status]]:border-0 [&>[role=status]]:bg-transparent">{empty || <p className="p-4">Nothing to show.</p>}</div>
     return null
   })()
 
@@ -140,25 +141,22 @@ export default function DataTable({
               const key = keyOf(row)
               return (
                 <li key={key} data-row-key={key} aria-current={activeKey === key ? 'true' : undefined} className={`ui-card p-4 ${selected.has(key) || activeKey === key ? 'ring-2 ring-brand' : ''}`}>
-                  {(selectable && onSelectionChange) || rowActions ? (
-                    <div className="mb-3 flex items-center justify-between gap-3">
-                      {selectable && onSelectionChange ? (
-                        <label className="flex min-h-11 items-center gap-2 text-sm">
-                          <input type="checkbox" className="h-5 w-5 accent-brand" checked={selected.has(key)} onChange={() => toggleOne(row)} aria-label={`Select ${getRowLabel(row)}`} />
-                          <span className="sr-only">Select</span>
-                        </label>
-                      ) : <span />}
-                      {rowActions ? <div className="flex flex-wrap justify-end gap-2">{rowActions(row)}</div> : null}
-                    </div>
+                  {selectable && onSelectionChange ? (
+                    <label className="mb-2 flex min-h-11 items-center gap-2 text-sm">
+                      <input type="checkbox" className="h-5 w-5 accent-brand" checked={selected.has(key)} onChange={() => toggleOne(row)} aria-label={`Select ${getRowLabel(row)}`} />
+                      <span className="sr-only">Select</span>
+                    </label>
                   ) : null}
                   <dl className="grid grid-cols-[minmax(6rem,auto)_1fr] gap-x-3 gap-y-1.5 text-sm">
                     {columns.filter((column) => !column.hideOnCard).map((column) => (
                       <React.Fragment key={column.key}>
-                        <dt className="text-caption font-semibold uppercase tracking-wide text-muted">{column.cardLabel || column.header}</dt>
+                        <dt className="text-caption font-medium text-muted">{column.cardLabel || column.header}</dt>
                         <dd className="min-w-0 break-words text-ink">{renderCell(column, row)}</dd>
                       </React.Fragment>
                     ))}
                   </dl>
+                  {/* Actions come after the facts they act on, where the thumb is. */}
+                  {rowActions ? <div className="mt-3 flex flex-wrap gap-2 border-t border-line pt-3">{rowActions(row)}</div> : null}
                 </li>
               )
             })}

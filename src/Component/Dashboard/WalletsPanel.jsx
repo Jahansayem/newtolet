@@ -25,7 +25,7 @@ const EMPTY_FORM = {
 const PAYMENT_STATUS_STYLES = {
   awaiting_admin_approval: 'bg-yellow-100 text-yellow-800',
   credited: 'bg-green-100 text-green-800',
-  pending: 'bg-blue-100 text-blue-800',
+  pending: 'bg-primary-100 text-primary-800',
   failed: 'bg-red-100 text-red-800',
   cancelled: 'bg-gray-100 text-gray-700',
   refunded: 'bg-purple-100 text-purple-800',
@@ -286,7 +286,7 @@ const WalletsPanel = () => {
               {t('dashboard.wallets.addPoints')}
             </Link>
           </div>
-          <div className="rounded-xl bg-blue-50 px-5 py-4 text-right">
+          <div className="rounded-xl bg-primary-50 px-5 py-4 text-right">
             <p className="text-sm text-gray-600">{t('dashboard.wallets.currentBalance')}</p>
             <p className="mt-1 text-3xl font-bold text-brand">{creditBalance}</p>
             <p className="text-xs text-gray-500">{t('dashboard.wallets.creditsUnit')}</p>

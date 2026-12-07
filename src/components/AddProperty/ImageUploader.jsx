@@ -132,10 +132,10 @@ const ImageUploader = ({
         onDragLeave={handleDragLeave}
         className={`border-2 border-dashed rounded-lg p-4 md:p-6 lg:p-8 text-center cursor-pointer transition-all active:scale-[0.98] ${
           isDragging
-            ? 'border-blue-500 bg-blue-50'
+            ? 'border-primary-500 bg-primary-50'
             : error
             ? 'border-red-300 bg-red-50'
-            : 'border-gray-300 bg-white hover:border-blue-400 hover:bg-blue-50 active:bg-blue-50'
+            : 'border-gray-300 bg-white hover:border-primary-400 hover:bg-primary-50 active:bg-primary-50'
         }`}
       >
         <input
@@ -183,7 +183,7 @@ const ImageUploader = ({
             {existingImages.map((url, index) => (
               <div
                 key={`existing-${index}`}
-                className='flex items-center gap-2 md:gap-3 p-2 md:p-2.5 bg-blue-50 rounded-lg border border-blue-200'
+                className='flex items-center gap-2 md:gap-3 p-2 md:p-2.5 bg-primary-50 rounded-lg border border-primary-200'
               >
                 {/* Thumbnail */}
                 <div className='w-14 h-14 md:w-16 md:h-16 bg-gray-200 rounded-lg flex-shrink-0 overflow-hidden'>
@@ -337,8 +337,8 @@ const ImageUploader = ({
 
       {/* Info note */}
       {getTotalImageCount() > 0 && (
-        <div className='bg-blue-50 border border-blue-200 rounded-lg p-2.5 md:p-3'>
-          <p className='text-xs md:text-sm text-blue-800'>
+        <div className='bg-primary-50 border border-primary-200 rounded-lg p-2.5 md:p-3'>
+          <p className='text-xs md:text-sm text-primary-800'>
             <strong>{t('addProperty.upload.noteLabel')}</strong> {t('addProperty.upload.noteFirstThumbnail')}
           </p>
         </div>

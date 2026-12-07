@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useMemo, useState } from 'react'
+import React, { useCallback, useMemo, useState } from 'react'
 import { FiCheckCircle, FiCopy, FiDownload, FiRefreshCw, FiRotateCcw, FiXCircle } from 'react-icons/fi'
 import { approvePayment, exportPaymentsCsv, listPayments, refundPayment, reviewPayment } from '../../services/admin/payments'
 import { PAYMENT_STATUSES } from '../../lib/paymentStatus'
@@ -10,6 +10,7 @@ import { PERMISSIONS } from '../../lib/adminPermissions'
 import { useShellHeader } from '../../components/panel/PanelShellContext'
 import { useAdminList } from '../../components/admin-panel/hooks/useAdminList'
 import { useAdminMutation } from '../../components/admin-panel/hooks/useAdminMutation'
+import { useDeferredApproval } from '../../components/admin-panel/hooks/useDeferredApproval'
 import { useEntityParam } from '../../components/admin-panel/hooks/useEntityParam'
 import { useToast } from '../../components/ui/ToastProvider'
 import Badge from '../../components/ui/Badge'
@@ -45,7 +46,28 @@ const PaymentMonitoring = () => {
   const [decision, setDecision] = useState(null) // { payment, kind: 'reject'|'refund' }
   const [exporting, setExporting] = useState(false)
 
-  const approveMutation = useAdminMutation((id) => approvePayment(id), { successMessage: 'Payment approved and credits granted', invalidate: ['payments', 'users'] })
+  // Approving grants credits, so it waits five seconds behind an Undo like listing approval.
+  const refreshList = list.refresh
+  const approval = useDeferredApproval({
+    commit: useCallback(
+      async (ids) => {
+        const result = await approvePayment(ids[0])
+        void refreshList()
+        return result
+      },
+      [refreshList]
+    ),
+    labelOf: (payment) => `top-up of ${formatAmount(payment?.amount)}`,
+    copy: {
+      effect: (seconds) => `The credits are granted in ${seconds} seconds unless you undo.`,
+      undone: 'The top-up is still waiting for approval.',
+      failed: (label) => `The ${label} was not approved`,
+    },
+  })
+  const approveNow = (payment) => {
+    setSelectedId(null)
+    approval.approve(payment)
+  }
   const reviewMutation = useAdminMutation((id, kind, reason) => (kind === 'refund' ? refundPayment(id, reason) : reviewPayment(id, kind, reason)), {
     successMessage: (result) => `Payment ${getStatusLabel('payment', result.data?.status).toLowerCase()}`,
     invalidate: ['payments', 'users'],
@@ -93,7 +115,8 @@ const PaymentMonitoring = () => {
         header: 'Transaction',
         render: (payment) => (
           <div className="flex items-center gap-1">
-            <span className="font-mono text-xs text-ink">{String(payment.transaction_id || '').slice(0, 12)}</span>
+            {/* The whole id: staff match it against the gateway, and a cut-off id cannot be matched. */}
+            <span className="max-w-[16rem] break-all font-mono text-xs text-ink">{payment.transaction_id || '—'}</span>
             <Button size="sm" variant="ghost" iconOnly aria-label={`Copy transaction id ${payment.transaction_id}`} onClick={() => copyId(payment.transaction_id)} className="h-8 w-8 min-h-0">
               <FiCopy />
             </Button>
@@ -126,7 +149,7 @@ const PaymentMonitoring = () => {
         Details
       </Button>
       {canReview && payment.status === 'awaiting_admin_approval' ? (
-        <Button size="sm" variant="primary" icon={<FiCheckCircle />} busy={approveMutation.busy && approveMutation.busyKey === payment.id} busyLabel="Approving…" onClick={() => void approveMutation.run(payment.id)}>
+        <Button size="sm" variant="primary" icon={<FiCheckCircle />} onClick={() => approveNow(payment)}>
           Approve
         </Button>
       ) : null}
@@ -153,7 +176,7 @@ const PaymentMonitoring = () => {
       <DataTable
         caption="Payment transactions"
         columns={columns}
-        rows={list.items}
+        rows={list.items.filter((payment) => !approval.heldIds.has(payment.id))}
         loading={list.isLoading}
         error={list.status === 'error' || list.status === 'permission-denied' ? list.error : null}
         onRetry={list.retry}
@@ -203,7 +226,7 @@ const PaymentMonitoring = () => {
               <div className="flex flex-wrap gap-2 border-t border-line pt-4">
                 {selected.status === 'awaiting_admin_approval' ? (
                   <>
-                    <Button variant="primary" icon={<FiCheckCircle />} busy={approveMutation.busy} busyLabel="Approving…" onClick={() => void approveMutation.run(selected.id)}>
+                    <Button variant="primary" icon={<FiCheckCircle />} onClick={() => approveNow(selected)}>
                       Approve and grant credits
                     </Button>
                     <Button variant="danger-outline" icon={<FiXCircle />} onClick={() => setDecision({ payment: selected, kind: 'reject' })}>

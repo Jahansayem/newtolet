@@ -16,7 +16,7 @@ const Screen2Pricing = () => {
 
   return (
     <div className='space-y-4 md:space-y-6 pb-20 md:pb-24'>
-      <div className='bg-gradient-to-br from-blue-50 to-primary-50 rounded-lg p-4 md:p-6'>
+      <div className='bg-gradient-to-br from-primary-50 to-primary-50 rounded-lg p-4 md:p-6'>
         <h2 className='text-xl md:text-2xl font-bold text-gray-800 mb-2'>
           {t('addProperty.pricing.title')}
         </h2>
@@ -43,7 +43,7 @@ const Screen2Pricing = () => {
             className={`w-full pl-8 md:pl-10 pr-3 md:pr-4 py-2.5 md:py-3 text-sm md:text-base border-2 rounded-lg focus:outline-none transition-all ${
               errors.rent_amount_bdt
                 ? 'border-red-500 focus:ring-2 focus:ring-red-500'
-                : 'border-gray-300 focus:ring-2 focus:ring-blue-500'
+                : 'border-gray-300 focus:ring-2 focus:ring-primary-500'
             }`}
             placeholder={t('addProperty.placeholders.rentAmount')}
             min='1'
@@ -75,7 +75,7 @@ const Screen2Pricing = () => {
           type='checkbox'
           checked={Boolean(formData.is_rent_negotiable)}
           onChange={(e) => updateFormData({ is_rent_negotiable: e.target.checked })}
-          className='mt-1 h-4 w-4 text-blue-600 bg-white'
+          className='mt-1 h-4 w-4 text-primary-600 bg-white'
         />
         <span>
           <span className='block text-sm md:text-base font-semibold text-gray-800'>{t('addProperty.fields.rentNegotiable')}</span>
@@ -96,8 +96,8 @@ const Screen2Pricing = () => {
               onClick={() => updateFormData({ rent_period: period })}
               className={`p-3 md:p-4 rounded-lg border-2 transition-all font-semibold text-center ${
                 formData.rent_period === period
-                  ? 'border-blue-500 bg-blue-50 text-blue-700'
-                  : 'border-gray-300 bg-white text-gray-700 hover:border-blue-300'
+                  ? 'border-primary-500 bg-primary-50 text-primary-700'
+                  : 'border-gray-300 bg-white text-gray-700 hover:border-primary-300'
               }`}
             >
               <span className='text-xl md:text-2xl'>
@@ -162,8 +162,8 @@ const Screen2Pricing = () => {
       )}
 
       {/* Tips */}
-      <div className='bg-blue-50 border border-blue-200 rounded-lg p-3 md:p-4'>
-        <div className='text-xs md:text-sm text-blue-800 space-y-1.5 md:space-y-2'>
+      <div className='bg-primary-50 border border-primary-200 rounded-lg p-3 md:p-4'>
+        <div className='text-xs md:text-sm text-primary-800 space-y-1.5 md:space-y-2'>
           <div>
             💡 <strong>{t('addProperty.tips.label')}</strong> {t('addProperty.pricing.tipResearch')}
           </div>

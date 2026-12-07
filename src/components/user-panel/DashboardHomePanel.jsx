@@ -110,11 +110,11 @@ const DashboardHomePanel = () => {
 
   return (
     <div className="space-y-6">
-      <PanelCard className="bg-gradient-to-br from-slate-950 via-[#16324c] to-brand p-6 text-white">
-        <p className="text-sm font-semibold uppercase tracking-[0.2em] text-sky-100">{t('dashboard.home.eyebrow')}</p>
+      <PanelCard className="bg-gradient-to-br from-slate-950 via-[#14605a] to-brand p-6 text-white">
+        <p className="text-sm font-semibold uppercase tracking-[0.2em] text-primary-100">{t('dashboard.home.eyebrow')}</p>
         <h2 className="mt-3 text-3xl font-bold">{summary.user.name}</h2>
-        <p className="mt-2 text-sm text-sky-100">{summary.user.phone || summary.user.email}</p>
-        {isRefreshing ? <p className="mt-3 text-xs font-medium text-sky-100/80">{t('dashboard.common.refreshing')}</p> : null}
+        <p className="mt-2 text-sm text-primary-100">{summary.user.phone || summary.user.email}</p>
+        {isRefreshing ? <p className="mt-3 text-xs font-medium text-primary-100/80">{t('dashboard.common.refreshing')}</p> : null}
       </PanelCard>
 
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
@@ -133,7 +133,7 @@ const DashboardHomePanel = () => {
                     <p className="mt-2 text-3xl font-bold text-slate-900">{value}</p>
                     {item.hintKey ? <p className="mt-2 text-xs text-slate-400">{t(item.hintKey)}</p> : null}
                   </div>
-                  <div className="rounded-2xl bg-sky-50 p-3 text-brand">
+                  <div className="rounded-2xl bg-primary-50 p-3 text-brand">
                     <Icon className="text-xl" />
                   </div>
                 </div>

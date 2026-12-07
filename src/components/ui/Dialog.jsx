@@ -14,6 +14,8 @@ const FOCUSABLE_SELECTOR =
  *
  * Props: open, onClose, title, description?, children, footer?, size ('sm'|'md'|'lg'|'xl'|'2xl'),
  * closeLabel, dismissible (false while a request is running), initialFocusRef?
+ * overlayClassName / bodyClassName / footerClassName adjust the backdrop, the padded body and the
+ * footer row (bodyClassName replaces the default padding).
  */
 const SIZE_CLASS = {
   sm: 'max-w-md',
@@ -37,6 +39,9 @@ const Dialog = ({
   className = '',
   role = 'dialog',
   fullScreenOnMobile = false,
+  overlayClassName = '',
+  bodyClassName = 'px-5 py-4 sm:px-6',
+  footerClassName = 'sm:justify-end',
 }) => {
   const panelRef = useRef(null)
   const previouslyFocusedRef = useRef(null)
@@ -114,7 +119,7 @@ const Dialog = ({
 
   return ReactDOM.createPortal(
     <div
-      className={`fixed inset-0 z-[var(--z-overlay)] flex items-center justify-center bg-ink/55 ${fullScreenOnMobile ? 'p-0 sm:p-4' : 'p-4'}`}
+      className={`fixed inset-0 z-[var(--z-overlay)] flex items-center justify-center bg-ink/55 ${fullScreenOnMobile ? 'p-0 sm:p-4' : 'p-4'} ${overlayClassName}`}
       onClick={requestClose}
     >
       <div
@@ -147,9 +152,9 @@ const Dialog = ({
             <RxCross2 className="text-xl" aria-hidden="true" />
           </button>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4 sm:px-6">{children}</div>
+        <div className={`min-h-0 flex-1 overflow-y-auto ${bodyClassName}`}>{children}</div>
         {footer ? (
-          <div className="flex flex-col-reverse gap-3 border-t border-line px-5 py-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end sm:px-6 [&>*]:w-full sm:[&>*]:w-auto">
+          <div className={`flex flex-col-reverse gap-3 border-t border-line px-5 py-4 sm:flex-row sm:flex-wrap sm:items-center sm:px-6 [&>*]:w-full sm:[&>*]:w-auto ${footerClassName}`}>
             {footer}
           </div>
         ) : null}

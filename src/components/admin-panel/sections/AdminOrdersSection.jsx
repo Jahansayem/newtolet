@@ -23,6 +23,16 @@ import StatusPill from '../../ui/StatusPill'
 
 const formatLocation = (order) => [order?.sub_area, order?.area, order?.district, order?.division].filter(Boolean).join(', ')
 
+// An order an AI agent placed for a Messenger customer has its own contact row;
+// a website order takes the name and phone from the customer's account.
+const contactOf = (order) => (Array.isArray(order?.contact) ? order.contact[0] : order?.contact) || null
+const customerName = (order) => contactOf(order)?.customer_name || order?.customer?.name || null
+const customerPhone = (order) => contactOf(order)?.customer_phone || order?.customer?.phone || null
+const sourceLabel = (order) => {
+  const contact = contactOf(order)
+  return contact?.source === 'messenger' ? `Messenger${contact.created_by_label ? ` · ${contact.created_by_label}` : ''}` : null
+}
+
 const fallbackTitle = (order) => {
   const location = formatLocation(order)
   return location ? `${order?.category || 'Home'} needed in ${location}` : `${order?.category || 'Home'} requirement posted`
@@ -90,12 +100,13 @@ const AdminOrdersSection = () => {
         header: 'Customer',
         render: (order) => (
           <div className="min-w-0">
-            <p className="font-medium text-ink">{order.customer?.name || 'Unknown'}</p>
+            <p className="font-medium text-ink">{customerName(order) || 'Unknown'}</p>
             <p className="text-caption text-muted">
-              {order.customer?.phone ? <a className="hover:underline" href={`tel:${order.customer.phone}`}>{order.customer.phone}</a> : null}
-              {order.customer?.phone && order.customer?.email ? ' · ' : ''}
+              {customerPhone(order) ? <a className="hover:underline" href={`tel:${customerPhone(order)}`}>{customerPhone(order)}</a> : null}
+              {customerPhone(order) && order.customer?.email ? ' · ' : ''}
               {order.customer?.email ? <a className="hover:underline" href={`mailto:${order.customer.email}`}>{order.customer.email}</a> : null}
             </p>
+            {sourceLabel(order) ? <p className="text-caption text-muted">{sourceLabel(order)}</p> : null}
           </div>
         ),
       },
@@ -151,7 +162,7 @@ const AdminOrdersSection = () => {
       <Button size="sm" variant="ghost" icon={<FiEdit2 />} onClick={() => setJobFeedOrder(order)}>
         Job feed
       </Button>
-      <Button size="sm" variant="ghost" iconOnly aria-label={`Archive order from ${order.customer?.name || 'customer'}`} onClick={() => setArchiveTarget(order)}>
+      <Button size="sm" variant="ghost" iconOnly aria-label={`Archive order from ${customerName(order) || 'customer'}`} onClick={() => setArchiveTarget(order)}>
         <FiArchive />
       </Button>
     </>
@@ -188,25 +199,27 @@ const AdminOrdersSection = () => {
         rowActions={rowActions}
         sort={{ key: list.sort.column, direction: list.sort.dir }}
         onSortChange={(next) => list.setSort({ column: next.key, dir: next.direction })}
-        getRowLabel={(order) => `${order.category || 'order'} for ${order.customer?.name || 'customer'}`}
+        getRowLabel={(order) => `${order.category || 'order'} for ${customerName(order) || 'customer'}`}
       />
 
       <Pagination page={list.page} pageSize={list.pageSize} total={list.totalCount} onPageChange={list.setPage} onPageSizeChange={list.setPageSize} />
 
-      <Dialog open={Boolean(selected)} onClose={() => setSelectedId(null)} title={selected ? `${selected.category || 'Order'} · ${selected.customer?.name || 'Unknown customer'}` : ''} size="lg" fullScreenOnMobile>
+      <Dialog open={Boolean(selected)} onClose={() => setSelectedId(null)} title={selected ? `${selected.category || 'Order'} · ${customerName(selected) || 'Unknown customer'}` : ''} size="lg" fullScreenOnMobile>
         {selected ? (
           <div className="space-y-5">
             <div className="flex flex-wrap items-center gap-2">
               <StatusPill status={selected.status} />
               {selected.is_job_feed_posted ? <Badge variant="success">Published to job feed</Badge> : null}
               {selected.archived_at ? <Badge variant="neutral">Archived</Badge> : null}
+              {sourceLabel(selected) ? <Badge variant="neutral">{sourceLabel(selected)}</Badge> : null}
             </div>
             <KeyValueList
               columns={2}
               items={[
-                { key: 'customer', label: 'Customer', value: selected.customer?.name },
-                { key: 'phone', label: 'Phone', value: selected.customer?.phone },
+                { key: 'customer', label: 'Customer', value: customerName(selected) },
+                { key: 'phone', label: 'Phone', value: customerPhone(selected) },
                 { key: 'email', label: 'Email', value: selected.customer?.email },
+                { key: 'facebook', label: 'Messenger', value: contactOf(selected)?.facebook_thread_url || contactOf(selected)?.facebook_name },
                 { key: 'location', label: 'Location', value: formatLocation(selected) },
                 { key: 'rooms', label: 'Rooms', value: selected.rooms },
                 { key: 'budget', label: 'Max budget', value: selected.max_budget ? `৳${Number(selected.max_budget).toLocaleString()}` : null },

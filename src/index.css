@@ -13,37 +13,47 @@
 @theme {
   --font-sans: var(--font-ui);
 
-  /* Brand scale (kept for existing primary-* utilities). */
-  --color-primary-50: #e6f0f8;
-  --color-primary-100: #cce1f1;
-  --color-primary-200: #99c3e3;
-  --color-primary-300: #66a5d5;
-  --color-primary-400: #3387c7;
-  --color-primary-500: #1E73B8;
-  --color-primary-600: #1665a0;
-  --color-primary-700: #145a94;
-  --color-primary-800: #0e284c;
-  --color-primary-900: #091f3d;
+  /* Brand scale, sampled from the promo cover photo (logo teal). Kept for existing primary-* utilities. */
+  --color-primary-50: #e8f4f3;
+  --color-primary-100: #cfe8e4;
+  --color-primary-200: #9fd1ca;
+  --color-primary-300: #6bb6ad;
+  --color-primary-400: #3a978e;
+  --color-primary-500: #1c7972;
+  --color-primary-600: #16635d;
+  --color-primary-700: #114f4a;
+  --color-primary-800: #13283f;
+  --color-primary-900: #0b1a2b;
 
   /* Semantic colours. Rules: brand = interactive; ink = headings/price/footer;
-     marigold = promoted only (fill, ink text); success = status only; danger = destructive only. */
-  --color-ink: #0e284c;
-  --color-brand: #1E73B8;
-  --color-brand-hover: #1665a0;
-  --color-brand-pressed: #145a94;
-  --color-brand-soft: #e6f0f8;
-  --color-marigold-500: #f0a202;
-  --color-marigold-700: #8a5a00;
-  --color-marigold-soft: #fff3d6;
+     marigold = the cover's gold: promoted / needs-action highlights (fill, ink text);
+     success = status only; danger = the cover's offer red: destructive, overdue, strikes, failed. */
+  --color-ink: #13283f;
+  --color-brand: #1c7972;
+  --color-brand-hover: #16635d;
+  --color-brand-pressed: #114f4a;
+  --color-brand-soft: #e5f2f0;
+  /* Cover-world fields: deep teal hero bands, the guarantee banner slate-teal, light gold numerals. */
+  --color-teal-deep: #14605a;
+  --color-teal-night: #0f4f4a;
+  --color-slate-teal: #3c6e7c;
+  --color-gold-300: #f2c75c;
+  --color-gold-400: #e8b84a;
+  --color-marigold-500: #d6a53a;
+  --color-marigold-700: #7a5a10;
+  --color-marigold-soft: #fbf3df;
   --color-success: #15803d;
   --color-success-soft: #e8f5ec;
-  --color-danger: #dc2626;
-  --color-danger-soft: #fdecec;
-  --color-canvas: #f6f8fb;
+  --color-danger: #bf3622;
+  --color-danger-soft: #fbeae6;
+  --color-canvas: #f3f8fa;
   --color-surface: #ffffff;
-  --color-line: #e3e8ef;
-  --color-muted: #5b6b7f;
-  --color-subtle: #6b7280;
+  --color-line: #dfe9ec;
+  --color-muted: #4f6470;
+  --color-subtle: #61737c;
+  /* Table header and row hover: a whisper of the logo teal, opaque so the sticky header covers rows. */
+  --color-table-head: #edf5f4;
+  --color-table-hover: #f5faf9;
 
   /* Type scale additions (Poppins/Hind Siliguri set on html below). */
   --text-body: 15px;
@@ -60,29 +70,29 @@
   --radius-pill: 999px;
 
   /* Ink-tinted elevation. */
-  --shadow-card: 0 1px 2px rgba(14, 40, 76, 0.06);
-  --shadow-raised: 0 4px 12px rgba(14, 40, 76, 0.08);
-  --shadow-overlay: 0 16px 40px rgba(14, 40, 76, 0.14);
+  --shadow-card: 0 1px 2px rgba(19, 40, 63, 0.06);
+  --shadow-raised: 0 4px 12px rgba(19, 40, 63, 0.08);
+  --shadow-overlay: 0 16px 40px rgba(19, 40, 63, 0.14);
 }
 
 :root {
   color-scheme: light;
-  --site-bg: #f6f8fb;
+  --site-bg: #f3f8fa;
   --site-surface: #ffffff;
-  --site-surface-muted: #eef2f7;
-  --site-text: #0e284c;
-  --site-text-muted: #5b6b7f;
-  --site-text-subtle: #6b7280;
-  --site-border: #e3e8ef;
+  --site-surface-muted: #eaf3f4;
+  --site-text: #13283f;
+  --site-text-muted: #4f6470;
+  --site-text-subtle: #61737c;
+  --site-border: #dfe9ec;
   --site-input-bg: #ffffff;
-  --site-input-text: #0e284c;
-  --site-placeholder: #6b7280;
-  --site-accent: #1E73B8;
-  --site-accent-deep: #145a94;
-  --site-accent-soft: rgba(30, 115, 184, 0.08);
-  --site-ring: 0 0 0 4px rgba(30, 115, 184, 0.18);
-  --site-shadow: 0 16px 40px rgba(14, 40, 76, 0.14);
-  --site-shadow-soft: 0 4px 12px rgba(14, 40, 76, 0.08);
+  --site-input-text: #13283f;
+  --site-placeholder: #61737c;
+  --site-accent: #1c7972;
+  --site-accent-deep: #114f4a;
+  --site-accent-soft: rgba(28, 121, 114, 0.08);
+  --site-ring: 0 0 0 4px rgba(28, 121, 114, 0.18);
+  --site-shadow: 0 16px 40px rgba(19, 40, 63, 0.14);
+  --site-shadow-soft: 0 4px 12px rgba(19, 40, 63, 0.08);
 
   /* Header height, read by sticky offsets (CSS) and the homepage scroll logic (JS). Must match
      the rendered <header>: min-h-20 row (80px floor, grown to 64px logo + py-3 24px = 88px) + 1px
@@ -97,26 +107,58 @@
 
 html[data-theme='dark'] {
   color-scheme: dark;
-  --site-bg: #0f172a;
-  --site-surface: #111827;
-  --site-surface-muted: #1f2937;
-  --site-text: #f8fafc;
-  --site-text-muted: #cbd5e1;
-  --site-text-subtle: #94a3b8;
-  --site-border: #334155;
-  --site-input-bg: #111827;
-  --site-input-text: #f8fafc;
-  --site-placeholder: #94a3b8;
+  /* Teal-tinted night, from the cover's navy strip rather than neutral blue-slate. */
+  --site-bg: #0c1a22;
+  --site-surface: #10232c;
+  --site-surface-muted: #16303b;
+  --site-text: #f3f8fa;
+  --site-text-muted: #c3d3d8;
+  --site-text-subtle: #8fa6ad;
+  --site-border: #25414b;
+  --site-input-bg: #10232c;
+  --site-input-text: #f3f8fa;
+  --site-placeholder: #8fa6ad;
+  --site-accent: #5fbfb3;
+  --site-ring: 0 0 0 4px rgba(95, 191, 179, 0.28);
   /* --color-ink stays navy: it is a SURFACE colour (hero, footer, selected chips). Ink-coloured text is remapped below. */
-  --color-canvas: #0f172a;
-  --color-surface: #111827;
-  --color-line: #334155;
-  --color-muted: #cbd5e1;
-  --color-subtle: #94a3b8;
-  --color-brand-soft: rgba(30, 115, 184, 0.18);
-  --color-marigold-soft: rgba(240, 162, 2, 0.18);
+  --color-canvas: #0c1a22;
+  --color-surface: #10232c;
+  --color-line: #25414b;
+  --color-muted: #c3d3d8;
+  --color-subtle: #8fa6ad;
+  --color-table-head: #153038;
+  --color-table-hover: #132a33;
+  --color-ink: #0a1720;
+  --color-teal-deep: #11524d;
+  --color-teal-night: #0c3f3b;
+  --color-brand-soft: rgba(28, 121, 114, 0.24);
+  --color-marigold-soft: rgba(214, 165, 58, 0.18);
   --color-success-soft: rgba(21, 128, 61, 0.18);
-  --color-danger-soft: rgba(220, 38, 38, 0.18);
+  --color-danger-soft: rgba(191, 54, 34, 0.22);
+  /* On the night surface elevation is neutral black, never a navy-tinted glow. */
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-raised: 0 4px 12px rgba(0, 0, 0, 0.4);
+  --shadow-overlay: 0 16px 40px rgba(0, 0, 0, 0.5);
+  --site-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
+  --site-shadow-soft: 0 4px 12px rgba(0, 0, 0, 0.4);
+}
+
+html[data-theme='dark'] .ui-band {
+  box-shadow: 0 10px 30px -12px rgba(0, 0, 0, 0.6);
+}
+
+/* Teal text is too dark on the night surface; lift it (fills keep the brand teal). */
+html[data-theme='dark'] .text-brand,
+html[data-theme='dark'] .text-primary-500,
+html[data-theme='dark'] .text-primary-600,
+html[data-theme='dark'] .text-primary-700 {
+  color: #5fbfb3 !important;
+}
+html[data-theme='dark'] .text-danger {
+  color: #ff8a73 !important;
+}
+html[data-theme='dark'] .text-marigold-700 {
+  color: #f2c75c !important;
 }
 
 /*
@@ -386,7 +428,7 @@ html[data-theme='dark'] .shadow-xl {
   }
   
   .ui-card-interactive:hover {
-    border-color: rgba(30, 115, 184, 0.35);
+    border-color: rgba(28, 121, 114, 0.35);
     box-shadow: var(--shadow-raised);
   }
   
@@ -406,10 +448,10 @@ html[data-theme='dark'] .shadow-xl {
   
   /* Info / notice surface: neutral ink-tinted, replaces yellow/amber boxes for non-promotional notes. */
   .ui-note {
-    border: 1px solid var(--color-line);
-    border-left: 3px solid var(--color-brand);
+    /* A full tinted border, never a stripe down one side. */
+    border: 1px solid rgba(28, 121, 114, 0.28);
     border-radius: var(--radius-input);
-    background: var(--color-canvas);
+    background: var(--color-brand-soft);
     color: var(--color-ink);
     padding: 0.75rem 1rem;
     font-size: var(--text-caption);
@@ -417,15 +459,13 @@ html[data-theme='dark'] .shadow-xl {
   }
   
   .ui-note-danger {
-    border-color: rgba(220, 38, 38, 0.25);
-    border-left-color: var(--color-danger);
+    border-color: rgba(191, 54, 34, 0.3);
     background: var(--color-danger-soft);
-    color: #b91c1c;
+    color: #9c2b1a;
   }
   
   .ui-note-success {
-    border-color: rgba(21, 128, 61, 0.25);
-    border-left-color: var(--color-success);
+    border-color: rgba(21, 128, 61, 0.3);
     background: var(--color-success-soft);
     color: #166534;
   }
@@ -471,7 +511,7 @@ html[data-theme='dark'] .shadow-xl {
     display: block;
     width: 100%;
     min-height: 44px;
-    border: 1px solid #cbd5e1;
+    border: 1px solid #c2d3d7;
     border-radius: var(--radius-input);
     background: var(--site-input-bg);
     padding: 0.6rem 0.9rem;
@@ -501,7 +541,7 @@ html[data-theme='dark'] .shadow-xl {
   
   .ui-field[aria-invalid='true']:focus,
   .site-field[aria-invalid='true']:focus {
-    box-shadow: 0 0 0 4px rgba(220, 38, 38, 0.16);
+    box-shadow: 0 0 0 4px rgba(191, 54, 34, 0.16);
   }
   
   .ui-field:disabled,
@@ -515,7 +555,7 @@ html[data-theme='dark'] .shadow-xl {
   select.site-field {
     appearance: none;
     padding-right: 2.5rem;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%235b6b7f' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%234f6470' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
     background-repeat: no-repeat;
     background-position: right 0.85rem center;
   }
@@ -619,7 +659,7 @@ html[data-theme='dark'] .shadow-xl {
   
   .ui-btn-secondary:hover:not(:disabled),
   .site-button-secondary:hover {
-    border-color: rgba(30, 115, 184, 0.45);
+    border-color: rgba(28, 121, 114, 0.45);
     background: var(--color-brand-soft);
     color: var(--color-brand-pressed);
   }
@@ -640,11 +680,11 @@ html[data-theme='dark'] .shadow-xl {
   }
   
   .ui-btn-danger:hover:not(:disabled) {
-    background: #b91c1c;
+    background: #9c2b1a;
   }
   
   .ui-btn-danger-outline {
-    border-color: rgba(220, 38, 38, 0.35);
+    border-color: rgba(191, 54, 34, 0.35);
     background: var(--color-surface);
     color: var(--color-danger);
   }
@@ -689,7 +729,7 @@ html[data-theme='dark'] .shadow-xl {
   }
   
   .ui-chip:hover {
-    border-color: rgba(30, 115, 184, 0.45);
+    border-color: rgba(28, 121, 114, 0.45);
     color: var(--color-brand-pressed);
   }
   
@@ -719,6 +759,13 @@ html[data-theme='dark'] .shadow-xl {
     color: var(--color-ink);
   }
   
+  /* A count that needs action (a queue tab): the cover's gold, fixed navy type (8:1) in both themes. */
+  .ui-badge-attention {
+    background: var(--color-gold-300);
+    color: #13283f;
+    font-variant-numeric: tabular-nums;
+  }
+
   .ui-badge-success {
     background: var(--color-success-soft);
     color: #166534;
@@ -732,7 +779,7 @@ html[data-theme='dark'] .shadow-xl {
   
   .ui-badge-danger {
     background: var(--color-danger-soft);
-    color: #b91c1c;
+    color: #9c2b1a;
   }
   
   .ui-badge-brand {
@@ -747,8 +794,7 @@ html[data-theme='dark'] .shadow-xl {
   }
 
   .ui-note-warning {
-    border-color: rgba(240, 162, 2, 0.35);
-    border-left-color: var(--color-marigold-500);
+    border-color: rgba(214, 165, 58, 0.45);
     background: var(--color-marigold-soft);
     color: var(--color-marigold-700);
   }
@@ -774,7 +820,7 @@ html[data-theme='dark'] .shadow-xl {
     color: var(--color-muted);
     padding: 0.75rem 1rem;
     border-bottom: 1px solid var(--color-line);
-    background: var(--color-surface);
+    background: var(--color-table-head);
     white-space: nowrap;
   }
 
@@ -790,7 +836,7 @@ html[data-theme='dark'] .shadow-xl {
   }
 
   .ui-table tbody tr:hover td {
-    background: var(--color-canvas);
+    background: var(--color-table-hover);
   }
 
   .ui-table-compact td {
@@ -806,6 +852,179 @@ html[data-theme='dark'] .shadow-xl {
   .ui-scroll-fade {
     -webkit-mask-image: linear-gradient(to right, transparent, #000 1.25rem, #000 calc(100% - 1.25rem), transparent);
     mask-image: linear-gradient(to right, transparent, #000 1.25rem, #000 calc(100% - 1.25rem), transparent);
+  }
+  /* Rails that report their scroll position fade only the edge with hidden content. */
+  .ui-scroll-fade[data-fade='none'] {
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+
+  .ui-scroll-fade[data-fade='end'] {
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 1.25rem), transparent);
+    mask-image: linear-gradient(to right, #000 calc(100% - 1.25rem), transparent);
+  }
+
+  .ui-scroll-fade[data-fade='start'] {
+    -webkit-mask-image: linear-gradient(to right, transparent, #000 1.25rem);
+    mask-image: linear-gradient(to right, transparent, #000 1.25rem);
+  }
+
+
+  /* ========== COVER WORLD: operator dashboards ==========
+     The promo cover printed as a control room: deep-teal bands carry the number that needs
+     action in light gold; navy chrome; offer red only for overdue / strikes / failed / negative. */
+
+  /* A deep-teal field with one fine cover-style wave line along its foot. */
+  .ui-band {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    border-radius: var(--radius-panel);
+    background-color: var(--color-teal-deep);
+    color: #ffffff;
+    box-shadow: 0 10px 30px -12px rgba(19, 40, 63, 0.45);
+  }
+
+  .ui-band::after {
+    content: '';
+    position: absolute;
+    inset: auto 0 0 0;
+    height: 72px;
+    z-index: -1;
+    pointer-events: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 800 72' preserveAspectRatio='none'%3E%3Cg fill='none' stroke='%23ffffff' stroke-width='1'%3E%3Cpath d='M0 52 C 160 20, 320 70, 480 40 S 720 18, 800 34' stroke-opacity='.16'/%3E%3Cpath d='M0 60 C 170 30, 330 76, 490 50 S 730 28, 800 44' stroke-opacity='.1'/%3E%3Cpath d='M0 68 C 180 42, 340 80, 500 60 S 740 40, 800 54' stroke-opacity='.06'/%3E%3C/g%3E%3C/svg%3E");
+    background-size: 100% 100%;
+  }
+
+  /* The one-row band that opens a queue section: a shallower contour. */
+  .ui-band-compact {
+    box-shadow: 0 8px 22px -14px rgba(19, 40, 63, 0.45);
+  }
+
+  .ui-band-compact::after {
+    height: 44px;
+  }
+
+  /* Secondary text and dividers inside a band are tinted from the teal, never grey. */
+  .ui-band-muted {
+    color: #cfe8e4;
+  }
+
+  .ui-band-rule {
+    border-color: rgba(207, 232, 228, 0.22);
+  }
+
+  /* The number that needs action, in the cover's gold. */
+  .ui-band-figure {
+    color: var(--color-gold-300);
+    font-variant-numeric: tabular-nums;
+    font-weight: 700;
+    line-height: 1;
+    letter-spacing: -0.02em;
+  }
+
+  /* A clickable cell inside a band (a queue count that opens its queue). */
+  .ui-band-cell {
+    display: block;
+    border-radius: var(--radius-card);
+    padding: 0.875rem 1rem;
+    transition: background-color 0.18s ease;
+  }
+
+  .ui-band-cell:hover {
+    background-color: rgba(255, 255, 255, 0.08);
+  }
+
+  .ui-band-cell:focus-visible {
+    outline: 2px solid var(--color-gold-300);
+    outline-offset: 2px;
+  }
+
+  /* Overdue / failed marker: the cover's offer red as a solid pill (white text, 5.6:1). */
+  .ui-flag-red {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    border-radius: var(--radius-pill);
+    background: var(--color-danger);
+    color: #ffffff;
+    padding: 0.125rem 0.5rem;
+    font-size: 12px;
+    line-height: 18px;
+    font-weight: 600;
+  }
+
+  /* Deadline approaching (not yet missed): the cover's gold, navy type. Red is kept for missed. */
+  .ui-flag-gold {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    border-radius: var(--radius-pill);
+    background: var(--color-gold-300);
+    color: #13283f;
+    padding: 0.125rem 0.5rem;
+    font-size: 12px;
+    line-height: 18px;
+    font-weight: 600;
+  }
+
+  /* Gold action, like the cover's offer: gold fill, navy type (8:1). Fixed colours so the
+     dark-mode text-ink remap never turns its label white. */
+  .ui-btn-gold {
+    background: var(--color-gold-400);
+    color: #13283f !important;
+    border-color: transparent;
+    box-shadow: 0 4px 14px -6px rgba(11, 26, 43, 0.55);
+  }
+
+  .ui-btn-gold:hover:not(:disabled) {
+    background: var(--color-gold-300);
+  }
+
+  .ui-btn-gold:active:not(:disabled) {
+    background: var(--color-marigold-500);
+  }
+
+  /* On a band, a quiet secondary action: hairline white outline. */
+  .ui-btn-on-band {
+    background: transparent;
+    color: #ffffff !important;
+    border-color: rgba(255, 255, 255, 0.45);
+  }
+
+  .ui-btn-on-band:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.1);
+  }
+
+  /* A compact row of secondary numbers (totals) under a band. */
+  .ui-kpi-strip {
+    display: grid;
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-card);
+    background: var(--color-surface);
+  }
+
+  .ui-kpi-strip > * + * {
+    border-inline-start: 1px solid var(--color-line);
+  }
+
+  /* Navy chrome (sidebar rail, agent header): the cover's bottom strip. */
+  .ui-chrome {
+    background-color: #13283f;
+    color: #e6eef1;
+  }
+
+  html[data-theme='dark'] .ui-chrome {
+    background-color: #08141b;
+  }
+
+  /* Text on the navy chrome: tinted from the navy, never grey. */
+  .ui-chrome-text {
+    color: #c3d6db;
+  }
+
+  .ui-chrome-muted {
+    color: #8fb0b8;
   }
 }
 
@@ -826,6 +1045,17 @@ html[data-theme='dark'] .shadow-xl {
 }
 
 /* ========== ACCESSIBILITY ========== */
+
+/* Browser surfaces carry the brand too. */
+::selection {
+  background: rgba(242, 199, 92, 0.45);
+  color: #13283f;
+}
+
+:root {
+  accent-color: var(--color-brand);
+  caret-color: var(--color-brand);
+}
 
 /* Keyboard-only focus ring. Mouse users are unaffected because :focus-visible is used, not :focus. */
 :focus-visible {

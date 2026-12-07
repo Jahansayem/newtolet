@@ -1,0 +1,177 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-07T00:00:00Z",
+  "title": "Design System: New Tolet",
+  "extensions": {
+    "colorMeta": {
+      "brand": { "role": "primary", "displayName": "Logo Teal", "canonical": "#1c7972", "tonalRamp": ["#0b1a2b", "#114f4a", "#16635d", "#1c7972", "#3a978e", "#6bb6ad", "#9fd1ca", "#e8f4f3"] },
+      "teal-deep": { "role": "primary", "displayName": "Deep Band Teal", "canonical": "#14605a", "tonalRamp": ["#0a2f2c", "#0f4f4a", "#14605a", "#1c7972", "#3a978e", "#6bb6ad", "#9fd1ca", "#cfe8e4"] },
+      "teal-night": { "role": "primary", "displayName": "Night Teal", "canonical": "#0f4f4a" },
+      "band-muted": { "role": "primary", "displayName": "Mist Teal", "canonical": "#cfe8e4" },
+      "slate-teal": { "role": "primary", "displayName": "Guarantee Slate Teal", "canonical": "#3c6e7c" },
+      "ink": { "role": "neutral", "displayName": "Navy Ink", "canonical": "#13283f", "tonalRamp": ["#08141b", "#0b1a2b", "#13283f", "#2a3f55", "#4f6470", "#61737c", "#dfe9ec", "#f3f8fa"] },
+      "gold-300": { "role": "secondary", "displayName": "Cover Gold", "canonical": "#f2c75c", "tonalRamp": ["#7a5a10", "#a37a1f", "#d6a53a", "#e8b84a", "#f2c75c", "#f6d88a", "#f9e7b9", "#fbf3df"] },
+      "gold-400": { "role": "secondary", "displayName": "Offer Gold", "canonical": "#e8b84a" },
+      "marigold-500": { "role": "secondary", "displayName": "Marigold", "canonical": "#d6a53a" },
+      "danger": { "role": "tertiary", "displayName": "Offer Red", "canonical": "#bf3622", "tonalRamp": ["#4a140c", "#7a2215", "#a02d1c", "#bf3622", "#d65a46", "#ff8a73", "#f5c4ba", "#fbeae6"] },
+      "success": { "role": "tertiary", "displayName": "Status Green", "canonical": "#15803d" },
+      "canvas": { "role": "neutral", "displayName": "Cool White", "canonical": "#f3f8fa" },
+      "surface": { "role": "neutral", "displayName": "Surface White", "canonical": "#ffffff" },
+      "line": { "role": "neutral", "displayName": "Hairline", "canonical": "#dfe9ec" },
+      "muted": { "role": "neutral", "displayName": "Slate Teal Grey", "canonical": "#4f6470" },
+      "subtle": { "role": "neutral", "displayName": "Quiet Grey", "canonical": "#61737c" },
+      "night-bg": { "role": "neutral", "displayName": "Teal Night Ground", "canonical": "#0c1a22" },
+      "night-surface": { "role": "neutral", "displayName": "Teal Night Surface", "canonical": "#10232c" },
+      "night-accent": { "role": "primary", "displayName": "Night Lifted Teal", "canonical": "#5fbfb3" },
+      "night-chrome": { "role": "neutral", "displayName": "Night Chrome", "canonical": "#08141b" }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Band Figure", "purpose": "Gold action numerals and band headline money only; 48px admin, 60px agent phone." },
+      "headline": { "displayName": "Band Headline", "purpose": "The heading inside a band." },
+      "title": { "displayName": "Card Title", "purpose": "Card and section headings." },
+      "body": { "displayName": "Body", "purpose": "Running text; tables at 14px/20px. Bangla body line-height 1.6." },
+      "label": { "displayName": "Label", "purpose": "Metric labels, captions, help text." }
+    },
+    "shadows": [
+      { "name": "card", "value": "0 1px 2px rgba(19, 40, 63, 0.06)", "purpose": "Resting cards and panels." },
+      { "name": "raised", "value": "0 4px 12px rgba(19, 40, 63, 0.08)", "purpose": "Interactive card hover." },
+      { "name": "overlay", "value": "0 16px 40px rgba(19, 40, 63, 0.14)", "purpose": "Dialogs and mobile drawer." },
+      { "name": "band", "value": "0 10px 30px -12px rgba(19, 40, 63, 0.45)", "purpose": "Seats the deep-teal band." },
+      { "name": "gold-lift", "value": "0 4px 14px -6px rgba(11, 26, 43, 0.55)", "purpose": "Gold action button only." },
+      { "name": "focus-ring", "value": "0 0 0 4px rgba(28, 121, 114, 0.18)", "purpose": "Buttons, chips and fields on keyboard focus; 0.28 alpha of #5fbfb3 in dark mode." }
+    ],
+    "motion": [
+      { "name": "state", "value": "0.15s ease", "purpose": "Colour, border and shadow transitions on controls." },
+      { "name": "band-cell", "value": "0.18s ease", "purpose": "Band cell hover tint." },
+      { "name": "press", "value": "transform 0.1s ease, scale(0.98)", "purpose": "Button press." },
+      { "name": "entrance", "value": "0.4s ease-out", "purpose": "Fade / fade-up entrances only; all motion collapses under prefers-reduced-motion." },
+      { "name": "drawer", "value": "0.3s", "purpose": "Mobile sidebar slide and scrim fade." }
+    ],
+    "breakpoints": [
+      { "name": "sm", "value": "640px" },
+      { "name": "lg", "value": "1024px" },
+      { "name": "xl", "value": "1280px" },
+      { "name": "shell-bleed", "value": "1328px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Default interactive action in logo teal.",
+      "html": "<button class=\"ds-btn ds-btn-primary\">Approve listing</button>",
+      "css": ".ds-btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; min-height: 44px; border: 1px solid transparent; border-radius: 12px; padding: 0.5rem 1.1rem; font: 600 15px/22px Poppins, 'Hind Siliguri', sans-serif; cursor: pointer; transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, transform 0.1s ease; } .ds-btn:active { transform: scale(0.98); } .ds-btn:focus-visible { outline: none; box-shadow: 0 0 0 4px rgba(28, 121, 114, 0.18); } .ds-btn-primary { background: #1c7972; color: #ffffff; } .ds-btn-primary:hover { background: #16635d; } .ds-btn-primary:active { background: #114f4a; }"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Neutral action on a light surface.",
+      "html": "<button class=\"ds-btn-secondary\">Export CSV</button>",
+      "css": ".ds-btn-secondary { display: inline-flex; align-items: center; min-height: 44px; border: 1px solid #dfe9ec; border-radius: 12px; padding: 0.5rem 1.1rem; background: #ffffff; color: #13283f; font: 600 15px/22px Poppins, 'Hind Siliguri', sans-serif; cursor: pointer; transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease; } .ds-btn-secondary:hover { border-color: rgba(28, 121, 114, 0.45); background: #e5f2f0; color: #114f4a; } .ds-btn-secondary:focus-visible { outline: none; box-shadow: 0 0 0 4px rgba(28, 121, 114, 0.18); }"
+    },
+    {
+      "name": "Gold Action Button",
+      "kind": "button",
+      "refersTo": "button-gold",
+      "description": "The one primary action inside a band, like the cover's offer.",
+      "html": "<div style=\"background:#14605a;padding:20px;border-radius:24px\"><a href=\"#\" class=\"ds-btn-gold\">Open my leads</a></div>",
+      "css": ".ds-btn-gold { display: flex; width: 100%; align-items: center; justify-content: center; min-height: 48px; border-radius: 12px; padding: 0.65rem 1.4rem; background: #e8b84a; color: #13283f; font: 600 16px/22px Poppins, 'Hind Siliguri', sans-serif; text-decoration: none; box-shadow: 0 4px 14px -6px rgba(11, 26, 43, 0.55); transition: background-color 0.15s ease, transform 0.1s ease; } .ds-btn-gold:hover { background: #f2c75c; } .ds-btn-gold:active { background: #d6a53a; transform: scale(0.98); } .ds-btn-gold:focus-visible { outline: 2px solid #f2c75c; outline-offset: 2px; }"
+    },
+    {
+      "name": "Text Field",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "44px field with teal focus ring.",
+      "html": "<label class=\"ds-label\">From<input class=\"ds-field\" type=\"date\"></label>",
+      "css": ".ds-label { display: block; font: 600 13px/18px Poppins, sans-serif; color: #13283f; } .ds-field { display: block; width: 100%; margin-top: 6px; min-height: 44px; border: 1px solid #cbd5e1; border-radius: 12px; background: #ffffff; padding: 0.6rem 0.9rem; color: #13283f; font: 400 15px/22px Poppins, sans-serif; transition: border-color 0.15s ease, box-shadow 0.15s ease; } .ds-field:focus { outline: none; border-color: #1c7972; box-shadow: 0 0 0 4px rgba(28, 121, 114, 0.18); } .ds-field[aria-invalid='true'] { border-color: #bf3622; }"
+    },
+    {
+      "name": "Filter Chip",
+      "kind": "chip",
+      "refersTo": "chip",
+      "description": "Pill filter; selected fills navy ink.",
+      "html": "<div style=\"display:flex;gap:8px\"><button class=\"ds-chip\" aria-pressed=\"true\">7 days</button><button class=\"ds-chip\" aria-pressed=\"false\">30 days</button></div>",
+      "css": ".ds-chip { display: inline-flex; align-items: center; min-height: 40px; border: 1px solid #dfe9ec; border-radius: 999px; background: #ffffff; padding: 0.4rem 0.95rem; font: 500 14px/20px Poppins, sans-serif; color: #13283f; cursor: pointer; transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease; } .ds-chip:hover { border-color: rgba(28, 121, 114, 0.45); color: #114f4a; } .ds-chip[aria-pressed='true'] { border-color: #13283f; background: #13283f; color: #ffffff; } .ds-chip:focus-visible { outline: none; box-shadow: 0 0 0 4px rgba(28, 121, 114, 0.18); }"
+    },
+    {
+      "name": "Card",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "Hairline card on the cool-white canvas; lifts on hover when interactive.",
+      "html": "<section class=\"ds-card\"><h2 class=\"ds-card-title\">New listings</h2><p class=\"ds-card-figure\">142</p><p class=\"ds-card-meta\">Last 7 days</p></section>",
+      "css": ".ds-card { border: 1px solid #dfe9ec; border-radius: 16px; background: #ffffff; box-shadow: 0 1px 2px rgba(19, 40, 63, 0.06); padding: 20px; transition: border-color 0.15s ease, box-shadow 0.15s ease; } .ds-card:hover { border-color: rgba(28, 121, 114, 0.35); box-shadow: 0 4px 12px rgba(19, 40, 63, 0.08); } .ds-card-title { margin: 0; font: 600 18px/28px Poppins, sans-serif; color: #13283f; } .ds-card-figure { margin: 16px 0 0; font: 700 36px/1 Poppins, sans-serif; font-variant-numeric: tabular-nums; letter-spacing: -0.025em; color: #13283f; } .ds-card-meta { margin: 4px 0 0; font: 400 13px/20px Poppins, sans-serif; color: #4f6470; }"
+    },
+    {
+      "name": "Navy Chrome Sidebar",
+      "kind": "nav",
+      "refersTo": "chrome",
+      "description": "Admin sidebar rail in the cover's navy strip.",
+      "html": "<nav class=\"ds-chrome\"><a class=\"ds-nav-item\" aria-current=\"page\" href=\"#\">Dashboard</a><a class=\"ds-nav-item\" href=\"#\">Listings</a><a class=\"ds-nav-item\" href=\"#\">Orders</a></nav>",
+      "css": ".ds-chrome { display: flex; flex-direction: column; gap: 4px; width: 272px; padding: 16px; background: #13283f; color: #e6eef1; border-radius: 16px; } .ds-nav-item { display: block; min-height: 44px; padding: 11px 12px; border-radius: 12px; color: #e6eef1; text-decoration: none; font: 500 15px/22px Poppins, sans-serif; transition: background-color 0.15s ease; } .ds-nav-item:hover { background: rgba(255, 255, 255, 0.08); } .ds-nav-item[aria-current='page'] { background: rgba(255, 255, 255, 0.12); color: #ffffff; font-weight: 600; } .ds-nav-item:focus-visible { outline: 2px solid #f2c75c; outline-offset: 2px; }"
+    },
+    {
+      "name": "Needs-Action Band",
+      "kind": "custom",
+      "refersTo": "band",
+      "description": "Signature: deep-teal band with a fine wave line, gold queue counts linking to their queues, red flag only when overdue.",
+      "html": "<section class=\"ds-band\"><h2 class=\"ds-band-title\">Needs action now</h2><p class=\"ds-band-muted\">Click a count to open its queue.</p><div class=\"ds-band-grid\"><a class=\"ds-band-cell\" href=\"#\"><span class=\"ds-band-figure\">18</span><span class=\"ds-band-label\">Listings to review</span><span class=\"ds-flag-red\">6 overdue</span></a><a class=\"ds-band-cell\" href=\"#\"><span class=\"ds-band-figure\">4</span><span class=\"ds-band-label\">Customer orders</span><span class=\"ds-band-muted\">Within 24h</span></a><a class=\"ds-band-cell\" href=\"#\"><span class=\"ds-band-figure\">0</span><span class=\"ds-band-label\">Top-ups to verify</span><span class=\"ds-band-muted\">Queue clear</span></a></div></section>",
+      "css": ".ds-band { position: relative; isolation: isolate; overflow: hidden; border-radius: 24px; background: #14605a; color: #ffffff; padding: 28px; box-shadow: 0 10px 30px -12px rgba(19, 40, 63, 0.45); font-family: Poppins, 'Hind Siliguri', sans-serif; } .ds-band::after { content: ''; position: absolute; inset: auto 0 0 0; height: 72px; z-index: -1; pointer-events: none; background-image: url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 800 72' preserveAspectRatio='none'%3E%3Cg fill='none' stroke='%23ffffff' stroke-width='1'%3E%3Cpath d='M0 52 C 160 20, 320 70, 480 40 S 720 18, 800 34' stroke-opacity='.16'/%3E%3Cpath d='M0 60 C 170 30, 330 76, 490 50 S 730 28, 800 44' stroke-opacity='.1'/%3E%3Cpath d='M0 68 C 180 42, 340 80, 500 60 S 740 40, 800 54' stroke-opacity='.06'/%3E%3C/g%3E%3C/svg%3E\"); background-size: 100% 100%; } .ds-band-title { margin: 0; font-size: 24px; font-weight: 700; letter-spacing: -0.025em; } .ds-band-muted { display: block; margin-top: 4px; color: #cfe8e4; font-size: 13px; line-height: 20px; } .ds-band-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 20px -16px 0; } .ds-band-cell { display: block; border-radius: 16px; padding: 14px 16px; color: inherit; text-decoration: none; transition: background-color 0.18s ease; } .ds-band-cell:hover { background: rgba(255, 255, 255, 0.08); } .ds-band-cell:focus-visible { outline: 2px solid #f2c75c; outline-offset: 2px; } .ds-band-figure { display: block; color: #f2c75c; font-size: 48px; font-weight: 700; line-height: 1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; } .ds-band-label { display: block; margin-top: 12px; font-size: 14px; font-weight: 600; } .ds-flag-red { display: inline-flex; margin-top: 8px; border-radius: 999px; background: #bf3622; color: #ffffff; padding: 2px 8px; font-size: 12px; line-height: 18px; font-weight: 600; }"
+    },
+    {
+      "name": "Totals Strip",
+      "kind": "custom",
+      "refersTo": "card",
+      "description": "Secondary numbers in one hairline-divided card under the band.",
+      "html": "<section class=\"ds-kpi-strip\"><div><p class=\"ds-kpi-label\">Listings</p><p class=\"ds-kpi-value\">12,480</p></div><div><p class=\"ds-kpi-label\">Users</p><p class=\"ds-kpi-value\">38,902</p></div><div><p class=\"ds-kpi-label\">Agents</p><p class=\"ds-kpi-value\">214</p></div><div><p class=\"ds-kpi-label\">Orders</p><p class=\"ds-kpi-value\">1,067</p></div></section>",
+      "css": ".ds-kpi-strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border: 1px solid #dfe9ec; border-radius: 16px; background: #ffffff; font-family: Poppins, sans-serif; } .ds-kpi-strip > div { padding: 16px 20px; } .ds-kpi-strip > div + div { border-inline-start: 1px solid #dfe9ec; } .ds-kpi-label { margin: 0; font-size: 13px; line-height: 20px; font-weight: 500; color: #4f6470; } .ds-kpi-value { margin: 4px 0 0; font-size: 24px; font-weight: 700; letter-spacing: -0.025em; font-variant-numeric: tabular-nums; color: #13283f; }"
+    },
+    {
+      "name": "Deadline Flags",
+      "kind": "chip",
+      "refersTo": "flag-gold",
+      "description": "Gold flag for an approaching deadline, red flag once missed.",
+      "html": "<div style=\"display:flex;gap:8px\"><span class=\"ds-flag ds-flag-gold\">Respond within 12 min</span><span class=\"ds-flag ds-flag-red\">Deadline missed</span></div>",
+      "css": ".ds-flag { display: inline-flex; align-items: center; gap: 4px; border-radius: 999px; padding: 2px 8px; font: 600 12px/18px Poppins, sans-serif; } .ds-flag-gold { background: #f2c75c; color: #13283f; } .ds-flag-red { background: #bf3622; color: #ffffff; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Cover as Control Room",
+    "overview": "The system is the owner's promo cover photo carried into every surface: logo teal fields, a deep navy strip, a gold offer number, an offer red, and a cool white ground crossed by fine wave lines. On the public site it is a calm teal-on-cool-white marketplace. On the operator surfaces (admin panel and field-agent portal) it becomes a control room: the number that needs action is printed the way the cover prints its offer, large and in gold on a deep-teal band, with navy chrome framing the work.\n\nDensity is operational, not editorial. Admin screens are desktop-wide and pack a band, a totals strip and report cards into one scroll; the agent portal is a single phone column with 48px targets, Bangla first. Depth is quiet and ink-tinted; colour does the talking, and every colour carries exactly one meaning so an operator reads state without reading labels. Dark mode is admin-controlled and stays inside the world: a teal-tinted night, never a neutral slate.\n\nThe world refuses the category default of four equal white KPI cards in a row. Work waiting is one band; totals sit beneath it in a single divided strip.",
+    "keyCharacteristics": [
+      "Deep-teal bands with one fine white wave line along the foot, carrying gold action numerals.",
+      "Navy ink chrome (admin sidebar, agent header) as the cover's bottom strip.",
+      "One meaning per colour: teal = interactive, gold = action count or approaching deadline, red = missed/failed/at-risk only.",
+      "Tabular figures on every number; taka (৳) amounts never ambiguous.",
+      "Poppins for Latin, Hind Siliguri leading in Bangla.",
+      "Full tinted borders and whole-card tints; never a stripe down one side."
+    ],
+    "rules": [
+      { "name": "The Gold Means Act Rule", "body": "Gold numerals are reserved for counts that need action (queues to review, open leads). Money totals, even as a band's headline, print in white. Gold elsewhere is a flag for an approaching deadline or the one action button.", "section": "colors" },
+      { "name": "The Red Is Earned Rule", "body": "Offer red appears only for overdue, missed, strikes, low trust, negative, frozen or failed. A deadline not yet missed is gold, not red. A clear queue says \"Queue clear\" in mist, never green.", "section": "colors" },
+      { "name": "The Teal Night Rule", "body": "Dark mode is a teal-tinted night drawn from the cover's navy strip. No neutral blue-slate or pure black surfaces.", "section": "colors" },
+      { "name": "The Tabular Figures Rule", "body": "Every number (counts, money, IDs, dates in lists) sets in tabular figures so columns and refreshes never jitter.", "section": "typography" },
+      { "name": "The No Eyebrow Rule", "body": "Headings stand alone. No small uppercase label sits above a heading; context goes in a muted line below it.", "section": "typography" },
+      { "name": "The Flat Until Touched Rule", "body": "Surfaces rest flat; the raised shadow appears only on hover of an interactive card.", "section": "elevation" }
+    ],
+    "dos": [
+      "Do print the number that needs action as a 48px+ gold tabular figure on a deep-teal band, and make it link to its queue.",
+      "Do keep money totals white on a band and ink on a card; gold is for action counts.",
+      "Do use offer red only for overdue, missed, strikes, low trust, frozen, negative or failed; use the gold flag for a deadline still ahead.",
+      "Do tint a whole card or note (full 1px tinted border plus soft fill) to show status.",
+      "Do set every number in tabular figures and every taka amount with ৳.",
+      "Do let Hind Siliguri lead in Bangla and keep agent targets at 48px.",
+      "Do verify dark mode through `html[data-theme='dark']`, with teal-tinted night surfaces and lifted teal, red and gold text."
+    ],
+    "donts": [
+      "Don't lay out a row of four equal white KPI cards as the dashboard hero.",
+      "Don't put a coloured stripe down one side of a card, note, alert or list item.",
+      "Don't place an eyebrow or kicker label above a heading.",
+      "Don't use gold for decoration, money totals or success.",
+      "Don't use red for a deadline that has not yet passed, or green for an empty queue.",
+      "Don't introduce neutral slate or pure black dark surfaces, or daisyUI's prefers-dark theme.",
+      "Don't reintroduce the retired blue (#1E73B8) anywhere, including raster assets."
+    ]
+  }
+}

@@ -27,7 +27,7 @@ const SummaryCard = ({ icon: Icon, label, value, hint }) => (
         <p className="mt-2 text-2xl font-bold text-gray-900">{value}</p>
         {hint ? <p className="mt-1 text-xs text-gray-500">{hint}</p> : null}
       </div>
-      <div className="rounded-full bg-blue-50 p-3 text-brand">
+      <div className="rounded-full bg-primary-50 p-3 text-brand">
         <Icon className="text-xl" />
       </div>
     </div>
@@ -137,7 +137,7 @@ const ReferralPanel = () => {
 
   return (
     <div className="space-y-6">
-      <div className="rounded-2xl border border-gray-200 bg-gradient-to-br from-white via-blue-50 to-cyan-50 p-6 shadow-sm">
+      <div className="rounded-2xl border border-gray-200 bg-gradient-to-br from-white via-primary-50 to-cyan-50 p-6 shadow-sm">
         <div className="flex flex-col gap-6 lg:flex-row lg:items-start lg:justify-between">
           <div className="max-w-2xl">
             <p className="text-sm font-semibold uppercase tracking-[0.2em] text-brand">
@@ -154,7 +154,7 @@ const ReferralPanel = () => {
             </p>
           </div>
 
-          <div className="rounded-xl border border-blue-100 bg-white/90 p-4 text-sm text-gray-600 shadow-sm">
+          <div className="rounded-xl border border-primary-100 bg-white/90 p-4 text-sm text-gray-600 shadow-sm">
             <p className="font-semibold text-gray-900">{t('dashboard.referrals.statusTitle')}</p>
             <p className="mt-2">
               {hasReferralUsername
@@ -198,7 +198,7 @@ const ReferralPanel = () => {
       </div>
 
       {!hasReferralUsername ? (
-        <div className="rounded-xl border border-dashed border-blue-200 bg-white p-6 shadow-sm">
+        <div className="rounded-xl border border-dashed border-primary-200 bg-white p-6 shadow-sm">
           <h3 className="text-lg font-semibold text-gray-900">{t('dashboard.referrals.createTitle')}</h3>
           <p className="mt-2 text-sm text-gray-600">
             {t('dashboard.referrals.createDescription')}

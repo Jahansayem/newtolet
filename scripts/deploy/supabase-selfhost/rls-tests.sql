@@ -57,13 +57,13 @@ do $$
 declare c int;
 begin
   select count(*) into c from public.admin_role_permissions where role = 'super_admin';
-  if c <> 19 then raise exception 'TEST FAIL: super_admin has % permissions, expected 19', c; end if;
+  if c <> 22 then raise exception 'TEST FAIL: super_admin has % permissions, expected 22', c; end if;
   select count(*) into c from public.admin_role_permissions where role = 'moderator';
-  if c <> 10 then raise exception 'TEST FAIL: moderator has % permissions, expected 10', c; end if;
+  if c <> 12 then raise exception 'TEST FAIL: moderator has % permissions, expected 12', c; end if;
   select count(*) into c from public.admin_role_permissions where role = 'finance';
-  if c <> 8 then raise exception 'TEST FAIL: finance has % permissions, expected 8', c; end if;
+  if c <> 10 then raise exception 'TEST FAIL: finance has % permissions, expected 10', c; end if;
   select count(*) into c from public.admin_role_permissions where role = 'support';
-  if c <> 7 then raise exception 'TEST FAIL: support has % permissions, expected 7', c; end if;
+  if c <> 8 then raise exception 'TEST FAIL: support has % permissions, expected 8', c; end if;
   select count(*) into c from public.admin_role_permissions where role = 'content_manager';
   if c <> 5 then raise exception 'TEST FAIL: content_manager has % permissions, expected 5', c; end if;
 end $$;
@@ -1063,13 +1063,613 @@ end $$;
 select case when to_regclass('public.customer_orders') is null then 'SKIP T11.8' else 'PASS T11.8 moderator manages orders but cannot verify or delete; finance verifies; every write records its actor' end;
 
 -- ---------------------------------------------------------------------------
--- T12. EPS payment for website orders (20261118100000_order_eps_payment.sql).
+-- T12. Order Home API for the Muse agents (20261201090000_order_home_agent_api.sql).
+--      Skipped until the migration is applied. The agent_* functions are called
+--      as the table owner, which is what the Edge Function's service role does.
+-- ---------------------------------------------------------------------------
+-- T12.1 place an order, retry it, ask for its payment link, pay the link
+do $$
+declare
+  r jsonb; r2 jsonb; l jsonb; l2 jsonb; v jsonb; p jsonb; oid uuid; n int;
+  co public.customer_orders%rowtype;
+  fee int;
+  body jsonb;
+begin
+  if to_regclass('public.order_contacts') is null then return; end if;
+  fee := (public.order_home_pricing() ->> 'payable_bdt')::int;
+  body := jsonb_build_object(
+    'customer_name', ' Karim  Test ', 'customer_phone', '+8801912345670', 'facebook_thread_url', 'https://www.facebook.com/messages/t/9',
+    'division', 'dhaka', 'district', 'Dhaka', 'area', 'Mirpur', 'category', 'family', 'gender', 'Any', 'rooms', 2,
+    'bath_room', '5+', 'move_in_date', ((now() at time zone 'Asia/Dhaka')::date + 14)::text, 'max_budget', 15000,
+    'kitchen_facility', 'attached', 'notes', 'Near metro',
+    'extra_locations', jsonb_build_array(jsonb_build_object('division', 'Dhaka', 'district', 'Dhaka', 'area', 'Uttara')));
+
+  r := public.agent_create_home_order('muse-1', body, 'muse-thread-9', false);
+  oid := (r -> 'order' ->> 'id')::uuid;
+  if not (r ->> 'created')::boolean or (r ->> 'paid')::boolean or r -> 'payment_link' <> 'null'::jsonb then
+    raise exception 'TEST FAIL: new home order flags: %', r;
+  end if;
+  if r -> 'order' ->> 'status' <> 'pending_payment' or (r -> 'order' ->> 'cost')::int <> fee or r -> 'order' ->> 'package' <> '7_days' then
+    raise exception 'TEST FAIL: new home order status/cost: %', r -> 'order';
+  end if;
+  if r -> 'order' ->> 'division' <> 'Dhaka' or r -> 'order' ->> 'category' <> 'Family' or r -> 'order' ->> 'customer_name' <> 'Karim Test'
+     or r -> 'order' ->> 'customer_phone' <> '01912345670' or r -> 'order' ->> 'created_by_label' <> 'muse-1'
+     or r -> 'order' ->> 'source' <> 'messenger' or r -> 'order' ? 'idempotency_key' then
+    raise exception 'TEST FAIL: new home order normalisation: %', r -> 'order';
+  end if;
+  if r ->> 'order_no' !~ '^NT-[0-9]{4}-[0-9]{4,}$' then raise exception 'TEST FAIL: home order not mirrored: %', r; end if;
+
+  p := (r -> 'order' ->> 'additional_preferences')::jsonb;
+  if p ->> 'version' <> 'order_preferences_v1' or p -> 'primaryRequirements' ->> 'bathRoom' <> '5+'
+     or p -> 'additionalRequirements' ->> 'kitchenFacility' <> 'Attached' or p ->> 'notes' <> 'Near metro'
+     or p -> 'extraLocations' -> 0 ->> 'area' <> 'Uttara' then
+    raise exception 'TEST FAIL: stored preferences: %', p;
+  end if;
+
+  select * into co from public.customer_orders where legacy_order_id = oid;
+  if co.source <> 'messenger' or co.created_via <> 'ai_agent' or co.created_by_label <> 'muse-1'
+     or co.customer_phone <> '01912345670' or co.customer_name <> 'Karim Test' or co.service_charge_bdt <> fee then
+    raise exception 'TEST FAIL: mirrored home order: %', to_jsonb(co);
+  end if;
+
+  r2 := public.agent_create_home_order('muse-1', body || '{"customer_name":"Someone Else"}', 'muse-thread-9', false);
+  if (r2 ->> 'created')::boolean or r2 -> 'order' ->> 'id' <> oid::text then raise exception 'TEST FAIL: idempotent retry made a second home order'; end if;
+
+  if public.agent_home_order_resolve(r ->> 'order_no') <> oid or public.agent_home_order_resolve(oid::text) <> oid then
+    raise exception 'TEST FAIL: order reference did not resolve';
+  end if;
+  if jsonb_array_length(public.agent_home_orders_by_phone('01912345670')) <> 1 then raise exception 'TEST FAIL: orders by phone'; end if;
+
+  l := public.agent_home_order_payment_link('muse-1', oid);
+  if not (l ->> 'link_created')::boolean or (l -> 'payment_link' ->> 'amount_bdt')::int <> fee or l -> 'payment_link' ->> 'status' <> 'ACTIVE' then
+    raise exception 'TEST FAIL: payment link: %', l;
+  end if;
+  l2 := public.agent_home_order_payment_link('muse-1', oid);
+  if (l2 ->> 'link_created')::boolean or l2 -> 'payment_link' ->> 'code' <> l -> 'payment_link' ->> 'code' then
+    raise exception 'TEST FAIL: a second payment link was made: %', l2;
+  end if;
+  select count(*) into n from public.payment_links where customer_order_id = co.id;
+  if n <> 1 then raise exception 'TEST FAIL: % payment links on the order', n; end if;
+
+  update public.payment_links set status = 'PAID', paid_at = now() where code = l -> 'payment_link' ->> 'code';
+  v := public.agent_home_order_view(oid);
+  if v -> 'order' ->> 'status' <> 'pending' or not (v ->> 'paid')::boolean or v -> 'payment_link' ->> 'status' <> 'PAID' then
+    raise exception 'TEST FAIL: a paid link did not pay the order: %', v;
+  end if;
+  insert into t_co values ('home', oid);
+end $$;
+do $$
+declare oid uuid; d text := ((now() at time zone 'Asia/Dhaka')::date + 14)::text; base text;
+begin
+  if to_regclass('public.order_contacts') is null then return; end if;
+  select id into oid from t_co where k = 'home';
+  base := format('"customer_name":"Karim","customer_phone":"01912345670","division":"Dhaka","district":"dhaka","category":"Family","gender":"Any","rooms":2,"move_in_date":"%s","max_budget":15000', d);
+  -- A paid order takes no second link.
+  perform pg_temp.co_expect(format($q$select public.agent_home_order_payment_link('muse-1', %L)$q$, oid), 'ADMIN_CONFLICT');
+  -- Same customer, same area, order still open.
+  perform pg_temp.co_expect(format($q$select public.agent_create_home_order('muse-1', '{%s,"area":" mirpur "}', null, false)$q$, base), 'ADMIN_CONFLICT');
+  perform pg_temp.co_expect(format($q$select public.agent_create_home_order('muse-1', '{%s,"area":"Banani","cost":1}', null, false)$q$, base), 'ADMIN_VALIDATION');
+  perform pg_temp.co_expect(format($q$select public.agent_create_home_order('muse-1', '{%s,"area":"Banani","status":"confirmed"}', null, false)$q$, base), 'ADMIN_VALIDATION');
+  perform pg_temp.co_expect(format($q$select public.agent_create_home_order('muse-1', '{%s,"area":"Banani","kitchen_facility":"Huge"}', null, false)$q$, base), 'ADMIN_VALIDATION');
+  perform pg_temp.co_expect(format($q$select public.agent_create_home_order('muse-1', '{%s}', null, false)$q$, base), 'ADMIN_VALIDATION');
+  perform pg_temp.co_expect(format($q$select public.agent_create_home_order('muse-1', '{%s,"area":"Banani"}', null, false)$q$, replace(base, '01912345670', '0191234')), 'ADMIN_VALIDATION');
+  perform pg_temp.co_expect(format($q$select public.agent_create_home_order('muse-1', '{%s,"area":"Banani"}', null, false)$q$, replace(base, d, '2020-01-01')), 'ADMIN_VALIDATION');
+  perform pg_temp.co_expect(format($q$select public.agent_create_home_order('muse-1', '{%s,"area":"Banani"}', null, false)$q$, replace(base, '"Dhaka","district"', '"Texas","district"')), 'ADMIN_VALIDATION');
+  perform pg_temp.co_expect($q$select public.agent_home_order_resolve('NT-2000-0001')$q$, 'ADMIN_NOT_FOUND');
+  -- "Create anyway" is allowed.
+  if not (public.agent_create_home_order('muse-1', format('{%s,"area":"Mirpur"}', base)::jsonb, null, true) ->> 'created')::boolean then
+    raise exception 'TEST FAIL: confirm_duplicate did not create the order';
+  end if;
+end $$;
+select case when to_regclass('public.order_contacts') is null then 'SKIP T12.1' else 'PASS T12.1 home order: server price, mirror, idempotent retry, duplicate warning, one payment link, paid link pays the order' end;
+
+-- T12.2 a signed-in customer can neither read the contacts nor call the agent functions
+set local role authenticated;
+select set_config('request.jwt.claims', json_build_object('sub', (select id from t_ids where k = 'plain'), 'role', 'authenticated')::text, true);
+select set_config('request.jwt.claim.sub', (select id::text from t_ids where k = 'plain'), true);
+do $$
+declare n int; q text; denied boolean;
+begin
+  if to_regclass('public.order_contacts') is null then return; end if;
+  select count(*) into n from public.order_contacts;
+  if n <> 0 then raise exception 'TEST FAIL: a customer can read % order contacts', n; end if;
+  -- Inline instead of pg_temp.co_expect: a switched role may not use the session's temp schema.
+  foreach q in array array[
+    $q$insert into public.order_contacts (order_id, customer_name, customer_phone, created_by_label) values (gen_random_uuid(), 'X', '01712345678', 'x')$q$,
+    $q$select public.agent_create_home_order('muse-1', '{}', null, false)$q$,
+    $q$select public.agent_home_order_payment_link('muse-1', gen_random_uuid())$q$,
+    $q$select public.agent_home_orders_by_phone('01912345670')$q$,
+    $q$select public.agent_home_order_view(gen_random_uuid())$q$
+  ] loop
+    begin
+      execute q;
+      denied := false;
+    exception when insufficient_privilege then
+      denied := true;
+    end;
+    if not denied then raise exception 'TEST FAIL: a customer was allowed to run: %', q; end if;
+  end loop;
+end $$;
+reset role;
+select case when to_regclass('public.order_contacts') is null then 'SKIP T12.2' else 'PASS T12.2 order contacts and the agent functions are closed to signed-in customers' end;
+
+-- ---------------------------------------------------------------------------
+-- T13. promo popup (20261206090000_promo_popup.sql). Skipped until the migration is applied or
+--      streamed with --dry-run-promo-popup. Uses its own content_manager fixture.
+-- ---------------------------------------------------------------------------
+create function pg_temp.has_promo_popup() returns boolean language sql stable as $$
+  select exists (select 1 from pg_attribute where attrelid = 'public.site_settings'::regclass and attname = 'promo_popup' and not attisdropped)
+$$;
+grant execute on function pg_temp.has_promo_popup() to public;
+
+do $$
+begin
+  if not pg_temp.has_promo_popup() then
+    raise notice 'SKIP T13 promo popup checks: 20261206090000_promo_popup.sql not applied';
+    return;
+  end if;
+  insert into t_ids values ('promo_cm', '00000000-0000-4000-8000-0000000000e1');
+  insert into public.users (id, email, name, is_admin, is_active, credits, role)
+  values ((select id from t_ids where k = 'promo_cm'), 'rls-promo-cm@test.local', 'RLS Promo Content', false, true, 0, 'tenant');
+  insert into public.admin_memberships (user_id, role, source) values ((select id from t_ids where k = 'promo_cm'), 'content_manager', 'manual');
+end $$;
+
+-- T13.1 content_manager saves the popup; unknown keys are dropped, the version is stamped, bad values are refused
+set local role authenticated;
+select set_config('request.jwt.claims', json_build_object('sub', (select id from t_ids where k = 'promo_cm'), 'role', 'authenticated')::text, true);
+select set_config('request.jwt.claim.sub', (select id::text from t_ids where k = 'promo_cm'), true);
+do $$
+declare r jsonb; p jsonb; q text; refused boolean;
+begin
+  if not exists (select 1 from t_ids where k = 'promo_cm') then return; end if;
+  r := public.admin_update_site_settings('{"promo_popup": {"enabled": true, "title": " Good News! ", "image_url": "https://db.test.local/storage/v1/object/public/cover-photos/promo/promo_1.webp", "image_path": "promo/promo_1.webp", "cta_label": "Order Now", "cta_url": "/orderhome", "frequency": "daily", "version": "forged", "extra": "x"}}'::jsonb);
+  p := r -> 'row' -> 'promo_popup';
+  if not (p ->> 'enabled')::boolean or p ->> 'title' <> 'Good News!' or p ->> 'cta_url' <> '/orderhome' or p ->> 'frequency' <> 'daily' then
+    raise exception 'TEST FAIL: promo popup not stored as sent: %', p;
+  end if;
+  if p ? 'extra' or p ->> 'version' = 'forged' or coalesce(p ->> 'version', '') = '' then raise exception 'TEST FAIL: promo popup keys/version not controlled by the server: %', p; end if;
+  if (r ->> 'audit_id') is null then raise exception 'TEST FAIL: promo popup save was not audited'; end if;
+  foreach q in array array[
+    '{"promo_popup": "on"}',
+    '{"promo_popup": {"enabled": true}}',
+    '{"promo_popup": {"enabled": "yes"}}',
+    '{"promo_popup": {"image_url": "http://db.test.local/a.webp"}}',
+    '{"promo_popup": {"image_url": "https://db.test.local/a.webp", "cta_url": "javascript:alert(1)"}}',
+    '{"promo_popup": {"image_url": "https://db.test.local/a.webp", "cta_url": "//evil.example"}}',
+    '{"promo_popup": {"image_url": "https://db.test.local/a.webp", "cta_url": "http://evil.example"}}',
+    '{"promo_popup": {"image_url": "https://db.test.local/a.webp", "image_path": "covers/other.webp"}}',
+    '{"promo_popup": {"frequency": "hourly"}}'
+  ] loop
+    begin
+      perform public.admin_update_site_settings(q::jsonb);
+      refused := false;
+    exception when others then
+      if sqlerrm not like 'ADMIN_VALIDATION%' then raise exception 'TEST FAIL: unexpected error "%" for %', sqlerrm, q; end if;
+      refused := true;
+    end;
+    if not refused then raise exception 'TEST FAIL: invalid promo popup accepted: %', q; end if;
+  end loop;
+  -- content_manager still cannot touch settings.manage keys through the same call.
+  begin
+    perform public.admin_update_site_settings('{"promo_popup": {}, "maintenance_mode": true}'::jsonb);
+    raise exception 'TEST FAIL: content_manager changed maintenance_mode';
+  exception when others then
+    if sqlerrm not like 'ADMIN_PERMISSION_DENIED%' then raise exception 'TEST FAIL: unexpected error for content_manager: %', sqlerrm; end if;
+  end;
+end $$;
+select case when not pg_temp.has_promo_popup() then 'SKIP T13.1' else 'PASS T13.1 content_manager saves a validated, server-versioned promo popup' end;
+
+-- T13.2 a signed-in customer can read the popup but cannot change it
+select set_config('request.jwt.claims', json_build_object('sub', (select id from t_ids where k = 'plain'), 'role', 'authenticated')::text, true);
+select set_config('request.jwt.claim.sub', (select id::text from t_ids where k = 'plain'), true);
+do $$
+declare n int;
+begin
+  if not pg_temp.has_promo_popup() then return; end if;
+  begin
+    perform public.admin_update_site_settings('{"promo_popup": {"enabled": false}}'::jsonb);
+    raise exception 'TEST FAIL: a customer changed the promo popup';
+  exception when others then
+    if sqlerrm not like 'ADMIN_PERMISSION_DENIED%' then raise exception 'TEST FAIL: unexpected error for a customer: %', sqlerrm; end if;
+  end;
+  update public.site_settings set promo_popup = '{}'::jsonb;
+  get diagnostics n = row_count;
+  if n <> 0 then raise exception 'TEST FAIL: a customer updated % site_settings rows directly', n; end if;
+end $$;
+select case when not pg_temp.has_promo_popup() then 'SKIP T13.2' else 'PASS T13.2 a customer cannot change the promo popup' end;
+
+-- T13.3 an anonymous visitor reads the enabled popup and can neither write it nor call the RPC
+set local role anon;
+select set_config('request.jwt.claims', '', true);
+select set_config('request.jwt.claim.sub', '', true);
+do $$
+declare p jsonb; n int; denied boolean;
+begin
+  if not pg_temp.has_promo_popup() then return; end if;
+  select promo_popup into p from public.site_settings order by created_at limit 1;
+  if p is null or not coalesce((p ->> 'enabled')::boolean, false) or p ->> 'cta_url' <> '/orderhome' then
+    raise exception 'TEST FAIL: a visitor cannot read the live promo popup: %', p;
+  end if;
+  begin
+    update public.site_settings set promo_popup = '{}'::jsonb;
+    get diagnostics n = row_count;
+    denied := n = 0;
+  exception when insufficient_privilege then
+    denied := true;
+  end;
+  if not denied then raise exception 'TEST FAIL: a visitor updated site_settings'; end if;
+  begin
+    perform public.admin_update_site_settings('{"promo_popup": {"enabled": false}}'::jsonb);
+    denied := false;
+  exception when others then
+    denied := true;
+  end;
+  if not denied then raise exception 'TEST FAIL: a visitor changed the promo popup through the RPC'; end if;
+end $$;
+reset role;
+select case when not pg_temp.has_promo_popup() then 'SKIP T13.3' else 'PASS T13.3 visitors read the promo popup and cannot change it' end;
+
+-- ---------------------------------------------------------------------------
+-- T14. Listing Stats API (20261207090000_listing_stats_api.sql). Skipped until the migration is
+--      applied or streamed with --dry-run-listing-stats. The agent_* functions are called as the
+--      table owner, which is what the Edge Function's service role does. The fixture listing
+--      'prop' (created in this transaction, put back to pending here) is what the counts must include.
+-- ---------------------------------------------------------------------------
+update public.properties set status = 'pending', reviewed_at = null, deleted_at = null
+ where id = (select id from t_ids where k = 'prop');
+
+-- T14.1 summary, daily and hourly count the fixture listing; empty buckets are present
+do $$
+declare
+  s jsonb; d jsonb; h jsonb; today date := (now() at time zone 'Asia/Dhaka')::date; n int;
+begin
+  if to_regprocedure('public.agent_listing_stats_summary(text)') is null then
+    raise notice 'SKIP T14 listing stats checks: 20261207090000_listing_stats_api.sql not applied';
+    return;
+  end if;
+  s := public.agent_listing_stats_summary('Asia/Dhaka');
+  if (s -> 'totals' ->> 'pending')::int < 1 or (s -> 'totals' ->> 'live')::int < (s -> 'totals' ->> 'public')::int
+     or (s -> 'created' ->> 'today')::int < 1 or (s -> 'created' ->> 'this_hour')::int < 1
+     or (s -> 'today' ->> 'created')::int <> (s -> 'created' ->> 'today')::int
+     or (s -> 'today' ->> 'pending_now')::int < 1 or s ->> 'today_date' <> today::text then
+    raise exception 'TEST FAIL: listing stats summary: %', s;
+  end if;
+  if not exists (select 1 from jsonb_array_elements(s -> 'created_today_by_category') c where c ->> 'name' = 'Flat') then
+    raise exception 'TEST FAIL: summary categories miss the fixture listing: %', s -> 'created_today_by_category';
+  end if;
+  select count(*) into n from public.properties where deleted_at is null;
+  if (s -> 'totals' ->> 'live')::int <> n then raise exception 'TEST FAIL: summary live total % <> %', s -> 'totals' ->> 'live', n; end if;
+
+  d := public.agent_listing_stats_daily(today - 6, today, 'Asia/Dhaka');
+  if jsonb_array_length(d) <> 7 or d -> 0 ->> 'date' <> (today - 6)::text or d -> 6 ->> 'date' <> today::text then
+    raise exception 'TEST FAIL: daily stats are not one row per day: %', d;
+  end if;
+  if (d -> 6 ->> 'created')::int <> (s -> 'created' ->> 'today')::int or (d -> 6 ->> 'pending_now')::int < 1 then
+    raise exception 'TEST FAIL: daily stats for today: %', d -> 6;
+  end if;
+  select count(*) into n from jsonb_array_elements(d) e
+   where not (e ?& array['created', 'pending_now', 'approved', 'rejected', 'updated', 'deactivated', 'deleted', 'expired']);
+  if n <> 0 then raise exception 'TEST FAIL: % daily rows miss a count key', n; end if;
+  -- A far past range has every day, all zero.
+  d := public.agent_listing_stats_daily('2001-01-01', '2001-01-03', 'UTC');
+  if jsonb_array_length(d) <> 3 or (d -> 1 ->> 'created')::int <> 0 then raise exception 'TEST FAIL: empty days are not zero-filled: %', d; end if;
+
+  h := public.agent_listing_stats_hourly(now() - interval '2 hours', now(), 'Asia/Dhaka');
+  if jsonb_array_length(h) <> 3 or (h -> 2 ->> 'created')::int <> (s -> 'created' ->> 'this_hour')::int
+     or h -> 2 ->> 'hour' <> to_char(date_trunc('hour', now() at time zone 'Asia/Dhaka'), 'YYYY-MM-DD"T"HH24:MI') then
+    raise exception 'TEST FAIL: hourly stats: %', h;
+  end if;
+  -- 14 days is the widest range: 337 buckets, the hour holding each end included.
+  if jsonb_array_length(public.agent_listing_stats_hourly(now() - interval '14 days', now(), 'Asia/Dhaka')) <> 337 then
+    raise exception 'TEST FAIL: a 14 day hourly range is not 337 rows';
+  end if;
+end $$;
+select case when to_regprocedure('public.agent_listing_stats_summary(text)') is null then 'SKIP T14.1' else 'PASS T14.1 listing stats: summary, zero-filled daily and hourly rows count the fixture listing' end;
+
+-- T14.2 a status change and a soft delete move the counts; recent listings carry no private column
+do $$
+declare
+  r jsonb; item jsonb; d jsonb; pid uuid := (select id from t_ids where k = 'prop');
+  today date := (now() at time zone 'Asia/Dhaka')::date; q text; refused boolean;
+begin
+  if to_regprocedure('public.agent_listing_stats_summary(text)') is null then return; end if;
+  r := public.agent_listing_recent(null, 100);
+  select e into item from jsonb_array_elements(r) e where e ->> 'id' = pid::text;
+  if item is null or item ->> 'status' <> 'pending' or (item ->> 'is_public')::boolean or item ->> 'area' <> 'Mirpur' or (item ->> 'rent_bdt')::int <> 12000 then
+    raise exception 'TEST FAIL: recent listings miss the fixture listing: %', item;
+  end if;
+  if r::text like '%01711111111%' or item ? 'contact_number' or item ? 'user_id' or item ? 'internal_note' or item ? 'moderation_reason' or item ? 'sort_at' then
+    raise exception 'TEST FAIL: recent listings leak a private column: %', item;
+  end if;
+  if jsonb_array_length(public.agent_listing_recent(null, 1)) <> 1 or jsonb_array_length(public.agent_listing_recent(now() + interval '1 hour', 20)) <> 0 then
+    raise exception 'TEST FAIL: recent listings ignore limit or since';
+  end if;
+
+  d := public.agent_listing_stats_daily(today, today, 'Asia/Dhaka') -> 0;
+  update public.properties set status = 'approved', reviewed_at = now() where id = pid;
+  if (public.agent_listing_stats_daily(today, today, 'Asia/Dhaka') -> 0 ->> 'approved')::int <> (d ->> 'approved')::int + 1
+     or (public.agent_listing_stats_daily(today, today, 'Asia/Dhaka') -> 0 ->> 'pending_now')::int <> (d ->> 'pending_now')::int - 1 then
+    raise exception 'TEST FAIL: an approval did not move the daily counts';
+  end if;
+  if not (select (e ->> 'is_public')::boolean from jsonb_array_elements(public.agent_listing_recent(null, 100)) e where e ->> 'id' = pid::text) then
+    raise exception 'TEST FAIL: an approved listing is not marked public';
+  end if;
+  update public.properties set deleted_at = now() where id = pid;
+  if (public.agent_listing_stats_daily(today, today, 'Asia/Dhaka') -> 0 ->> 'deleted')::int <> (d ->> 'deleted')::int + 1
+     or exists (select 1 from jsonb_array_elements(public.agent_listing_recent(null, 100)) e where e ->> 'id' = pid::text) then
+    raise exception 'TEST FAIL: a soft delete did not move the counts or the listing is still listed';
+  end if;
+  update public.properties set status = 'pending', reviewed_at = null, deleted_at = null where id = pid;
+
+  foreach q in array array[
+    $q$select public.agent_listing_stats_summary('Mars/Olympus')$q$,
+    $q$select public.agent_listing_stats_summary(null)$q$,
+    $q$select public.agent_listing_stats_daily('2026-12-02', '2026-12-01', 'Asia/Dhaka')$q$,
+    $q$select public.agent_listing_stats_daily('2025-01-01', '2026-12-01', 'Asia/Dhaka')$q$,
+    $q$select public.agent_listing_stats_daily(null, '2026-12-01', 'Asia/Dhaka')$q$,
+    $q$select public.agent_listing_stats_hourly(now(), now() - interval '1 hour', 'Asia/Dhaka')$q$,
+    $q$select public.agent_listing_stats_hourly(now() - interval '15 days', now(), 'Asia/Dhaka')$q$,
+    $q$select public.agent_listing_recent(null, 0)$q$,
+    $q$select public.agent_listing_recent(null, 101)$q$
+  ] loop
+    begin
+      execute q;
+      refused := false;
+    exception when others then
+      if sqlerrm not like 'ADMIN_VALIDATION%' then raise exception 'TEST FAIL: unexpected error "%" for %', sqlerrm, q; end if;
+      refused := true;
+    end;
+    if not refused then raise exception 'TEST FAIL: invalid listing stats request accepted: %', q; end if;
+  end loop;
+end $$;
+select case when to_regprocedure('public.agent_listing_stats_summary(text)') is null then 'SKIP T14.2' else 'PASS T14.2 listing stats follow approvals and deletes, hide private columns, refuse bad ranges' end;
+
+-- T14.3 neither a signed-in customer nor a visitor can call the functions
+set local role authenticated;
+select set_config('request.jwt.claims', json_build_object('sub', (select id from t_ids where k = 'plain'), 'role', 'authenticated')::text, true);
+select set_config('request.jwt.claim.sub', (select id::text from t_ids where k = 'plain'), true);
+do $$
+declare q text; denied boolean;
+begin
+  if to_regprocedure('public.agent_listing_stats_summary(text)') is null then return; end if;
+  foreach q in array array[
+    $q$select public.agent_listing_stats_summary('Asia/Dhaka')$q$,
+    $q$select public.agent_listing_stats_daily(current_date, current_date, 'Asia/Dhaka')$q$,
+    $q$select public.agent_listing_stats_hourly(now(), now(), 'Asia/Dhaka')$q$,
+    $q$select public.agent_listing_recent(null, 5)$q$,
+    $q$select * from public.ls_listing_events(now() - interval '1 day', now())$q$,
+    $q$select public.ls_listing_counts(now() - interval '1 day', now())$q$
+  ] loop
+    begin
+      execute q;
+      denied := false;
+    exception when insufficient_privilege then
+      denied := true;
+    end;
+    if not denied then raise exception 'TEST FAIL: a customer was allowed to run: %', q; end if;
+  end loop;
+end $$;
+set local role anon;
+select set_config('request.jwt.claims', '', true);
+select set_config('request.jwt.claim.sub', '', true);
+do $$
+declare q text; denied boolean;
+begin
+  if to_regprocedure('public.agent_listing_stats_summary(text)') is null then return; end if;
+  foreach q in array array[
+    $q$select public.agent_listing_stats_summary('Asia/Dhaka')$q$,
+    $q$select public.agent_listing_stats_daily(current_date, current_date, 'Asia/Dhaka')$q$,
+    $q$select public.agent_listing_stats_hourly(now(), now(), 'Asia/Dhaka')$q$,
+    $q$select public.agent_listing_recent(null, 5)$q$,
+    $q$select * from public.ls_listing_events(now() - interval '1 day', now())$q$
+  ] loop
+    begin
+      execute q;
+      denied := false;
+    exception when insufficient_privilege then
+      denied := true;
+    end;
+    if not denied then raise exception 'TEST FAIL: a visitor was allowed to run: %', q; end if;
+  end loop;
+end $$;
+set local role service_role;
+do $$
+begin
+  if to_regprocedure('public.agent_listing_stats_summary(text)') is null then return; end if;
+  if public.agent_listing_stats_summary('Asia/Dhaka') -> 'totals' is null or jsonb_typeof(public.agent_listing_recent(null, 5)) <> 'array' then
+    raise exception 'TEST FAIL: the service role cannot read listing stats';
+  end if;
+end $$;
+reset role;
+select case when to_regprocedure('public.agent_listing_stats_summary(text)') is null then 'SKIP T14.3' else 'PASS T14.3 listing stats are closed to customers and visitors, open to the service role' end;
+
+-- ---------------------------------------------------------------------------
+-- T15. Order Stats API (20261208090000_order_stats_api.sql). Skipped until the migration is
+--      applied or streamed with --dry-run-order-stats. One Order Home order is placed here and
+--      walked through unpaid -> paid by link -> cancelled -> refunded -> archived; each step must
+--      move today's counts by exactly one.
+-- ---------------------------------------------------------------------------
+do $$
+declare
+  b jsonb; r jsonb; s jsonb; item jsonb; oid uuid; cid uuid; pid uuid := '00000000-0000-4000-8000-0000000000f1'; n int; q text; refused boolean;
+begin
+  if to_regprocedure('public.agent_order_stats_summary(text)') is null then
+    raise notice 'SKIP T15 order stats checks: 20261208090000_order_stats_api.sql not applied';
+    return;
+  end if;
+  b := public.agent_order_stats_series('day', 1, null, 'Asia/Dhaka') -> 0;
+  if b ->> 'period' <> ((now() at time zone 'Asia/Dhaka')::date)::text or not (b ?& array['orders', 'paid', 'paid_verified', 'unpaid', 'cancelled', 'refunded', 'from_messenger', 'paid_amount_bdt', 'verified_amount_bdt', 'payments', 'payments_amount_bdt', 'period_start_utc']) then
+    raise exception 'TEST FAIL: order stats day row: %', b;
+  end if;
+
+  -- 1. placed, not paid
+  insert into public.orders (user_id, division, district, area, category, rooms, cost, status)
+  values ((select id from t_ids where k = 'plain'), 'Dhaka', 'Dhaka', 'Mirpur', 'Family', 2, 500, 'pending_payment')
+  returning id into oid;
+  r := public.agent_order_stats_series('day', 1, null, 'Asia/Dhaka') -> 0;
+  if (r ->> 'orders')::int <> (b ->> 'orders')::int + 1 or (r ->> 'unpaid')::int <> (b ->> 'unpaid')::int + 1
+     or (r ->> 'paid')::int <> (b ->> 'paid')::int or (r ->> 'payments')::int <> (b ->> 'payments')::int then
+    raise exception 'TEST FAIL: a new unpaid order did not count as unpaid: % -> %', b, r;
+  end if;
+
+  -- 2. its payment link is paid
+  select id into cid from public.customer_orders where legacy_order_id = oid;
+  if cid is null then raise exception 'TEST FAIL: the test order was not mirrored to customer_orders'; end if;
+  insert into public.payment_links (code, amount_bdt, purpose, customer_order_id, created_by_label)
+  values ('RLSTESTAAA', 500, 'Order Home service fee', cid, 'rls-test');
+  update public.payment_links set status = 'PAID', paid_at = now() where code = 'RLSTESTAAA';
+  r := public.agent_order_stats_series('day', 1, null, 'Asia/Dhaka') -> 0;
+  if (r ->> 'paid')::int <> (b ->> 'paid')::int + 1 or (r ->> 'paid_verified')::int <> (b ->> 'paid_verified')::int + 1
+     or (r ->> 'unpaid')::int <> (b ->> 'unpaid')::int or (r ->> 'payments')::int <> (b ->> 'payments')::int + 1
+     or (r ->> 'payments_amount_bdt')::int <> (b ->> 'payments_amount_bdt')::int + 500
+     or (r ->> 'verified_amount_bdt')::int <> (b ->> 'verified_amount_bdt')::int + 500 then
+    raise exception 'TEST FAIL: a paid link did not count as a verified payment: % -> %', b, r;
+  end if;
+
+  select e into item from jsonb_array_elements(public.agent_order_recent(100)) e where e ->> 'id' = oid::text;
+  if item is null or not (item ->> 'paid')::boolean or not (item ->> 'paid_verified')::boolean or item ->> 'source' <> 'website'
+     or item ->> 'area' <> 'Mirpur' or (item ->> 'paid_amount_bdt')::int <> 500 or item ->> 'paid_at' is null then
+    raise exception 'TEST FAIL: recent orders: %', item;
+  end if;
+  if item ? 'user_id' or item ? 'customer_name' or item ? 'customer_phone' or item ? 'additional_preferences' or item ? 'admin_note' or item ? 'sort_at' then
+    raise exception 'TEST FAIL: recent orders leak a private column: %', item;
+  end if;
+
+  -- 3. the summary agrees with the series and with the table
+  s := public.agent_order_stats_summary('Asia/Dhaka');
+  if s -> 'today' <> r or (s -> 'this_month' ->> 'orders')::int < (r ->> 'orders')::int or (s -> 'this_week' ->> 'paid')::int < (r ->> 'paid')::int then
+    raise exception 'TEST FAIL: order stats summary disagrees with the day row: %', s;
+  end if;
+  select count(*) into n from public.orders where archived_at is null;
+  if (s -> 'totals' ->> 'orders')::int <> n
+     or (s -> 'totals' ->> 'paid')::int + (s -> 'totals' ->> 'unpaid')::int > n
+     or (s -> 'totals' ->> 'paid_verified')::int > (s -> 'totals' ->> 'paid')::int then
+    raise exception 'TEST FAIL: order stats totals: % (orders in table: %)', s -> 'totals', n;
+  end if;
+  if jsonb_array_length(public.agent_order_stats_series('hour', 336, null, 'Asia/Dhaka')) <> 336
+     or jsonb_array_length(public.agent_order_stats_series('week', 104, null, 'Asia/Dhaka')) <> 104
+     or jsonb_array_length(public.agent_order_stats_series('month', 60, null, 'Asia/Dhaka')) <> 60
+     or jsonb_array_length(public.agent_order_stats_series('day', 3, '2001-01-03', 'UTC')) <> 3
+     or public.agent_order_stats_series('day', 3, '2001-01-03', 'UTC') -> 2 ->> 'period' <> '2001-01-03'
+     or public.agent_order_stats_series('month', 1, null, 'Asia/Dhaka') -> 0 ->> 'period' <> to_char(now() at time zone 'Asia/Dhaka', 'YYYY-MM')
+     or public.agent_order_stats_series('week', 1, null, 'Asia/Dhaka') -> 0 ->> 'period' <> to_char(date_trunc('week', now() at time zone 'Asia/Dhaka'), 'YYYY-MM-DD') then
+    raise exception 'TEST FAIL: order stats series are not one zero-filled row per period';
+  end if;
+
+  -- 4. cancelled after paying: still paid, and cancelled
+  update public.orders set status = 'cancelled' where id = oid;
+  r := public.agent_order_stats_series('day', 1, null, 'Asia/Dhaka') -> 0;
+  if (r ->> 'cancelled')::int <> (b ->> 'cancelled')::int + 1 or (r ->> 'paid')::int <> (b ->> 'paid')::int + 1 or (r ->> 'unpaid')::int <> (b ->> 'unpaid')::int then
+    raise exception 'TEST FAIL: a cancelled paid order: % -> %', b, r;
+  end if;
+
+  -- 5. the payment is refunded: no longer paid
+  insert into public.payment_transactions (id, user_id, transaction_id, amount, status, credits_to_add, provider)
+  values (pid, (select id from t_ids where k = 'plain'), 'RLS-TEST-ORDER-STATS', 500, 'refunded', 0, 'eps');
+  update public.payment_links set paid_payment_id = pid where code = 'RLSTESTAAA';
+  r := public.agent_order_stats_series('day', 1, null, 'Asia/Dhaka') -> 0;
+  if (r ->> 'paid')::int <> (b ->> 'paid')::int or (r ->> 'paid_verified')::int <> (b ->> 'paid_verified')::int
+     or (r ->> 'refunded')::int <> (b ->> 'refunded')::int + 1 or (r ->> 'payments')::int <> (b ->> 'payments')::int
+     or (r ->> 'orders')::int <> (b ->> 'orders')::int + 1 then
+    raise exception 'TEST FAIL: a refunded order still counts as paid: % -> %', b, r;
+  end if;
+
+  -- 6. archived: gone from every count
+  update public.orders set archived_at = now() where id = oid;
+  r := public.agent_order_stats_series('day', 1, null, 'Asia/Dhaka') -> 0;
+  if r <> b or exists (select 1 from jsonb_array_elements(public.agent_order_recent(100)) e where e ->> 'id' = oid::text) then
+    raise exception 'TEST FAIL: an archived order is still counted: % -> %', b, r;
+  end if;
+
+  foreach q in array array[
+    $q$select public.agent_order_stats_summary('Mars/Olympus')$q$,
+    $q$select public.agent_order_stats_series('year', 1, null, 'Asia/Dhaka')$q$,
+    $q$select public.agent_order_stats_series(null, 1, null, 'Asia/Dhaka')$q$,
+    $q$select public.agent_order_stats_series('hour', 337, null, 'Asia/Dhaka')$q$,
+    $q$select public.agent_order_stats_series('day', 367, null, 'Asia/Dhaka')$q$,
+    $q$select public.agent_order_stats_series('week', 105, null, 'Asia/Dhaka')$q$,
+    $q$select public.agent_order_stats_series('month', 61, null, 'Asia/Dhaka')$q$,
+    $q$select public.agent_order_stats_series('month', 0, null, 'Asia/Dhaka')$q$,
+    $q$select public.agent_order_stats_series('day', 1, null, 'Nowhere')$q$,
+    $q$select public.agent_order_recent(0)$q$,
+    $q$select public.agent_order_recent(101)$q$
+  ] loop
+    begin
+      execute q;
+      refused := false;
+    exception when others then
+      if sqlerrm not like 'ADMIN_VALIDATION%' then raise exception 'TEST FAIL: unexpected error "%" for %', sqlerrm, q; end if;
+      refused := true;
+    end;
+    if not refused then raise exception 'TEST FAIL: invalid order stats request accepted: %', q; end if;
+  end loop;
+end $$;
+select case when to_regprocedure('public.agent_order_stats_summary(text)') is null then 'SKIP T15.1' else 'PASS T15.1 order stats follow an order through unpaid, paid, cancelled, refunded and archived; periods are zero-filled' end;
+
+-- T15.2 neither a signed-in customer nor a visitor can call the functions
+set local role authenticated;
+select set_config('request.jwt.claims', json_build_object('sub', (select id from t_ids where k = 'plain'), 'role', 'authenticated')::text, true);
+select set_config('request.jwt.claim.sub', (select id::text from t_ids where k = 'plain'), true);
+do $$
+declare q text; denied boolean;
+begin
+  if to_regprocedure('public.agent_order_stats_summary(text)') is null then return; end if;
+  foreach q in array array[
+    $q$select public.agent_order_stats_summary('Asia/Dhaka')$q$,
+    $q$select public.agent_order_stats_series('day', 1, null, 'Asia/Dhaka')$q$,
+    $q$select public.agent_order_recent(5)$q$,
+    $q$select * from public.os_order_facts()$q$
+  ] loop
+    begin
+      execute q;
+      denied := false;
+    exception when insufficient_privilege then
+      denied := true;
+    end;
+    if not denied then raise exception 'TEST FAIL: a customer was allowed to run: %', q; end if;
+  end loop;
+end $$;
+set local role anon;
+select set_config('request.jwt.claims', '', true);
+select set_config('request.jwt.claim.sub', '', true);
+do $$
+declare q text; denied boolean;
+begin
+  if to_regprocedure('public.agent_order_stats_summary(text)') is null then return; end if;
+  foreach q in array array[
+    $q$select public.agent_order_stats_summary('Asia/Dhaka')$q$,
+    $q$select public.agent_order_stats_series('day', 1, null, 'Asia/Dhaka')$q$,
+    $q$select public.agent_order_recent(5)$q$,
+    $q$select * from public.os_order_facts()$q$
+  ] loop
+    begin
+      execute q;
+      denied := false;
+    exception when insufficient_privilege then
+      denied := true;
+    end;
+    if not denied then raise exception 'TEST FAIL: a visitor was allowed to run: %', q; end if;
+  end loop;
+end $$;
+set local role service_role;
+do $$
+begin
+  if to_regprocedure('public.agent_order_stats_summary(text)') is null then return; end if;
+  if public.agent_order_stats_summary('Asia/Dhaka') -> 'totals' is null or jsonb_typeof(public.agent_order_recent(5)) <> 'array' then
+    raise exception 'TEST FAIL: the service role cannot read order stats';
+  end if;
+end $$;
+reset role;
+select case when to_regprocedure('public.agent_order_stats_summary(text)') is null then 'SKIP T15.2' else 'PASS T15.2 order stats are closed to customers and visitors, open to the service role' end;
+
+-- ---------------------------------------------------------------------------
+-- T16. EPS payment for website orders (20261118100000_order_eps_payment.sql).
 --      Skipped until the migration is applied.
 -- ---------------------------------------------------------------------------
 create temp table t_op (k text primary key, id uuid not null);
 grant select, insert on t_op to public;
 
--- T12.1 price constant and grants
+-- T16.1 price constant and grants
 do $$
 begin
   if to_regproc('public.mark_order_paid_from_gateway') is null then return; end if;
@@ -1081,9 +1681,9 @@ begin
     raise exception 'TEST FAIL: mark_order_paid_from_gateway is client-executable';
   end if;
 end $$;
-select case when to_regproc('public.mark_order_paid_from_gateway') is null then 'SKIP T12.1' else 'PASS T12.1 order price is 500 (1000 less 50%) and the paid-marker is server-only' end;
+select case when to_regproc('public.mark_order_paid_from_gateway') is null then 'SKIP T16.1' else 'PASS T16.1 order price is 500 (1000 less 50%) and the paid-marker is server-only' end;
 
--- T12.2 a browser insert cannot choose its cost or status, and cannot mark itself paid
+-- T16.2 a browser insert cannot choose its cost or status, and cannot mark itself paid
 set local role authenticated;
 select set_config('request.jwt.claims', json_build_object('sub', (select id from t_ids where k = 'plain'), 'role', 'authenticated')::text, true);
 select set_config('request.jwt.claim.sub', (select id::text from t_ids where k = 'plain'), true);
@@ -1112,9 +1712,9 @@ begin
   end if;
 end $$;
 reset role;
-select case when to_regproc('public.mark_order_paid_from_gateway') is null then 'SKIP T12.2' else 'PASS T12.2 browser inserts are forced to the offer price and pending_payment' end;
+select case when to_regproc('public.mark_order_paid_from_gateway') is null then 'SKIP T16.2' else 'PASS T16.2 browser inserts are forced to the offer price and pending_payment' end;
 
--- T12.2b a customer cannot forge a verified payment row or re-point a pending one
+-- T16.2b a customer cannot forge a verified payment row or re-point a pending one
 do $$
 begin
   if to_regproc('public.mark_order_paid_from_gateway') is null then return; end if;
@@ -1154,9 +1754,9 @@ begin
   end if;
 end $$;
 reset role;
-select case when to_regproc('public.mark_order_paid_from_gateway') is null then 'SKIP T12.2b' else 'PASS T12.2b customers cannot forge or re-point payment rows, and can still cancel a pending one' end;
+select case when to_regproc('public.mark_order_paid_from_gateway') is null then 'SKIP T16.2b' else 'PASS T16.2b customers cannot forge or re-point payment rows, and can still cancel a pending one' end;
 
--- T12.3 gateway success: payment credited, order pending, mirror verified, idempotent
+-- T16.3 gateway success: payment credited, order pending, mirror verified, idempotent
 do $$
 declare l uuid; p uuid := gen_random_uuid(); r jsonb; e record; n int; c_before int; c_after int;
 begin
@@ -1207,9 +1807,9 @@ begin
   select credits into c_after from public.users where id = (select id from t_ids where k = 'plain');
   if c_after <> c_before then raise exception 'TEST FAIL: an order payment changed the credit balance'; end if;
 end $$;
-select case when to_regproc('public.mark_order_paid_from_gateway') is null then 'SKIP T12.3' else 'PASS T12.3 gateway payment marks the order paid once, verifies the mirror, grants no credits' end;
+select case when to_regproc('public.mark_order_paid_from_gateway') is null then 'SKIP T16.3' else 'PASS T16.3 gateway payment marks the order paid once, verifies the mirror, grants no credits' end;
 
--- T12.4 a held order payment approved by finance takes the order path, not the credit path
+-- T16.4 a held order payment approved by finance takes the order path, not the credit path
 do $$
 declare l uuid := gen_random_uuid(); p uuid := gen_random_uuid();
 begin
@@ -1247,10 +1847,10 @@ begin
     raise exception 'TEST FAIL: mirrored order after a short payment: %', to_jsonb(e);
   end if;
 end $$;
-select case when to_regproc('public.mark_order_paid_from_gateway') is null then 'SKIP T12.4' else 'PASS T12.4 admin approval of an order payment marks the order, adds no credits, keeps a short payment partial' end;
+select case when to_regproc('public.mark_order_paid_from_gateway') is null then 'SKIP T16.4' else 'PASS T16.4 admin approval of an order payment marks the order, adds no credits, keeps a short payment partial' end;
 
 -- ---------------------------------------------------------------------------
--- T13. Payment links (20261119090000_payment_links.sql). Skipped until the
+-- T17. Payment links (20261119090000_payment_links.sql). Skipped until the
 --      migration is applied. Admin functions are called as authenticated
 --      users; the gateway marker is called as the table owner (what the Edge
 --      Function does with the service role).
@@ -1259,7 +1859,7 @@ create temp table t_pl (k text primary key, id uuid not null);
 grant select, insert on t_pl to public;
 reset role;
 
--- T13.1 grants: the paid-marker is server-only, clients cannot touch the table
+-- T17.1 grants: the paid-marker is server-only, clients cannot touch the table
 do $$
 begin
   if to_regclass('public.payment_links') is null then return; end if;
@@ -1277,9 +1877,9 @@ begin
     raise exception 'TEST FAIL: payment_links is readable by anon or writable by clients';
   end if;
 end $$;
-select case when to_regclass('public.payment_links') is null then 'SKIP T13.1' else 'PASS T13.1 payment links: server-only paid-marker, no client writes, no anon read' end;
+select case when to_regclass('public.payment_links') is null then 'SKIP T17.1' else 'PASS T17.1 payment links: server-only paid-marker, no client writes, no anon read' end;
 
--- T13.2 moderator (no payments.review) cannot create; plain user sees nothing
+-- T17.2 moderator (no payments.review) cannot create; plain user sees nothing
 set local role authenticated;
 select set_config('request.jwt.claims', json_build_object('sub', (select id from t_ids where k = 'mod'), 'role', 'authenticated')::text, true);
 select set_config('request.jwt.claim.sub', (select id::text from t_ids where k = 'mod'), true);
@@ -1289,9 +1889,9 @@ begin
   perform pg_temp.co_expect($q$select public.admin_create_payment_link(500, 'Service charge')$q$, 'ADMIN_PERMISSION_DENIED');
   perform pg_temp.co_expect($q$select public.admin_payment_link_counts()$q$, 'ADMIN_PERMISSION_DENIED');
 end $$;
-select case when to_regclass('public.payment_links') is null then 'SKIP T13.2' else 'PASS T13.2 a moderator cannot create or count payment links' end;
+select case when to_regclass('public.payment_links') is null then 'SKIP T17.2' else 'PASS T17.2 a moderator cannot create or count payment links' end;
 
--- T13.3 finance creates links; validation; codes; counts
+-- T17.3 finance creates links; validation; codes; counts
 select set_config('request.jwt.claims', json_build_object('sub', (select id from t_ids where k = 'fin'), 'role', 'authenticated')::text, true);
 select set_config('request.jwt.claim.sub', (select id::text from t_ids where k = 'fin'), true);
 do $$
@@ -1326,9 +1926,9 @@ begin
   if (c ->> 'active')::int < 3 or (c ->> 'active_bdt')::int < 2200 then raise exception 'TEST FAIL: payment link counts: %', c; end if;
   if (select count(*) from public.payment_links_admin) < 3 then raise exception 'TEST FAIL: finance cannot read payment_links_admin'; end if;
 end $$;
-select case when to_regclass('public.payment_links') is null then 'SKIP T13.3' else 'PASS T13.3 finance creates payment links; amounts, purpose, phone, email and order are validated' end;
+select case when to_regclass('public.payment_links') is null then 'SKIP T17.3' else 'PASS T17.3 finance creates payment links; amounts, purpose, phone, email and order are validated' end;
 
--- T13.4 plain user: no rows, no create, and a browser insert cannot attach a payment to a link
+-- T17.4 plain user: no rows, no create, and a browser insert cannot attach a payment to a link
 select set_config('request.jwt.claims', json_build_object('sub', (select id from t_ids where k = 'plain'), 'role', 'authenticated')::text, true);
 select set_config('request.jwt.claim.sub', (select id::text from t_ids where k = 'plain'), true);
 do $$
@@ -1352,9 +1952,9 @@ begin
   end if;
 end $$;
 reset role;
-select case when to_regclass('public.payment_links') is null then 'SKIP T13.4' else 'PASS T13.4 plain users see no payment links and cannot attach a payment row to one' end;
+select case when to_regclass('public.payment_links') is null then 'SKIP T17.4' else 'PASS T17.4 plain users see no payment links and cannot attach a payment row to one' end;
 
--- T13.5 gateway success: payment credited, link PAID once; short and second payments are not accepted
+-- T17.5 gateway success: payment credited, link PAID once; short and second payments are not accepted
 do $$
 declare l uuid; p uuid := gen_random_uuid(); p2 uuid := gen_random_uuid(); r jsonb; e record; c_before int; c_after int;
 begin
@@ -1404,9 +2004,9 @@ begin
   select coalesce(sum(credits), 0) into c_after from public.users;
   if c_after <> c_before then raise exception 'TEST FAIL: a payment link payment changed a credit balance'; end if;
 end $$;
-select case when to_regclass('public.payment_links') is null then 'SKIP T13.5' else 'PASS T13.5 gateway payment closes the link once; short and second payments are held; no credits move' end;
+select case when to_regclass('public.payment_links') is null then 'SKIP T17.5' else 'PASS T17.5 gateway payment closes the link once; short and second payments are held; no credits move' end;
 
--- T13.6 finance: approving a held short payment takes the link path; a duplicate cannot be approved; cancel rules
+-- T17.6 finance: approving a held short payment takes the link path; a duplicate cannot be approved; cancel rules
 do $$
 declare p uuid := gen_random_uuid();
 begin
@@ -1435,7 +2035,7 @@ begin
     raise exception 'TEST FAIL: approved link payment did not close the link';
   end if;
 
-  -- The duplicate from T13.5 must not be approvable: its link is already paid.
+  -- The duplicate from T17.5 must not be approvable: its link is already paid.
   perform pg_temp.co_expect(format('select public.admin_approve_payment(%L)', (select id from t_pl where k = 'dup_pay')), 'ADMIN_CONFLICT');
 
   perform pg_temp.co_expect(format('select public.admin_cancel_payment_link(%L, %L)', (select id from t_pl where k = 'b'), '  '), 'ADMIN_VALIDATION');
@@ -1462,9 +2062,9 @@ begin
     raise exception 'TEST FAIL: payment on a cancelled link: %', r;
   end if;
 end $$;
-select case when to_regclass('public.payment_links') is null then 'SKIP T13.6' else 'PASS T13.6 finance approval closes the link without credits; duplicates and cancelled links are held; cancel rules hold' end;
+select case when to_regclass('public.payment_links') is null then 'SKIP T17.6' else 'PASS T17.6 finance approval closes the link without credits; duplicates and cancelled links are held; cancel rules hold' end;
 
--- T13.7 a link attached to a Customer Order records and verifies the payment on that order
+-- T17.7 a link attached to a Customer Order records and verifies the payment on that order
 do $$
 declare r jsonb;
 begin
@@ -1510,6 +2110,6 @@ begin
     raise exception 'TEST FAIL: payment_links_admin does not show the order number';
   end if;
 end $$;
-select case when to_regclass('public.payment_links') is null then 'SKIP T13.7' else 'PASS T13.7 a link attached to a Customer Order verifies the payment on the order exactly once' end;
+select case when to_regclass('public.payment_links') is null then 'SKIP T17.7' else 'PASS T17.7 a link attached to a Customer Order verifies the payment on the order exactly once' end;
 
 select 'RLS_TESTS_PASSED';

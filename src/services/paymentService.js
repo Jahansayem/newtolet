@@ -182,8 +182,6 @@ export const simulatePaymentGateway = async () => ({
   error: 'simulatePaymentGateway is disabled in production payment mode.',
 })
 
-export const sendSmsNotification = async () => ({ success: true, error: null })
-
 export const sendPushNotification = async () => ({ success: true, error: null })
 
 export const calculatePrice = async (packageId) => {

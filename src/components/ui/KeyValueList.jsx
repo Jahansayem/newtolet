@@ -24,7 +24,7 @@ export default function KeyValueList({ items = [], columns = 1, diff = false, cl
     <dl className={`grid gap-x-6 gap-y-3 ${columns === 2 ? 'sm:grid-cols-2' : ''} ${className}`.trim()}>
       {items.map((item) => (
         <div key={item.key || item.label} className="min-w-0">
-          <dt className="text-caption font-semibold uppercase tracking-wide text-muted">{item.label}</dt>
+          <dt className="text-caption font-medium text-muted">{item.label}</dt>
           {diff ? (
             <dd className="mt-1 flex flex-col gap-1 text-sm text-ink">
               <span className="flex items-start gap-2">

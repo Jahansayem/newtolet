@@ -556,4 +556,6 @@ end $$;
 
 select 'CUSTOMER_EVENTS_DONE';
 
+notify pgrst, 'reload schema';
+
 commit;

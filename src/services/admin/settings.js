@@ -6,8 +6,9 @@ import { supabase } from '../supabaseClient'
 import { callAdminRpc } from './adminRpc'
 import { fail, ok } from './adminResult'
 import { invalidateAdminSnapshots } from './adminCache'
+import { normalizePromoPopup } from '../../lib/promoPopup.js'
 
-export const SITE_SETTINGS_COLUMNS = 'id, auto_approve_properties, site_theme, maintenance_mode, contact_info, featured_property_ids, updated_at'
+export const SITE_SETTINGS_COLUMNS = 'id, auto_approve_properties, site_theme, maintenance_mode, contact_info, featured_property_ids, promo_popup, updated_at'
 
 export const DEFAULT_SITE_SETTINGS = {
   id: null,
@@ -16,6 +17,7 @@ export const DEFAULT_SITE_SETTINGS = {
   maintenance_mode: false,
   contact_info: {},
   featured_property_ids: [],
+  promo_popup: normalizePromoPopup(null),
   updated_at: null,
 }
 
@@ -36,6 +38,7 @@ const normalizeSettings = (row) => ({
   contact_info: row?.contact_info && typeof row.contact_info === 'object' ? row.contact_info : {},
   featured_property_ids: Array.isArray(row?.featured_property_ids) ? row.featured_property_ids : [],
   site_theme: row?.site_theme === 'dark' ? 'dark' : 'light',
+  promo_popup: normalizePromoPopup(row?.promo_popup),
 })
 
 export const getSiteSettings = async ({ signal } = {}) => {
@@ -47,8 +50,9 @@ export const getSiteSettings = async ({ signal } = {}) => {
 }
 
 /**
- * updateSiteSettings({ maintenance_mode?, auto_approve_properties?, site_theme?, contact_info?, featured_property_ids? })
- * The RPC checks settings.manage for the first three keys and content.manage for the last two.
+ * updateSiteSettings({ maintenance_mode?, auto_approve_properties?, site_theme?, contact_info?, featured_property_ids?, promo_popup? })
+ * The RPC checks settings.manage for the first three keys and content.manage for the last three.
+ * promo_popup is validated and version-stamped by the RPC (see src/lib/promoPopup.js).
  */
 export const updateSiteSettings = async (patch = {}) => {
   const result = await callAdminRpc('admin_update_site_settings', { p_patch: patch })

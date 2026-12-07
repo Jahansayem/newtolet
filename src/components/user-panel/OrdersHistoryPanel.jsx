@@ -97,7 +97,7 @@ const OrdersHistoryPanel = () => {
                 <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="rounded-full bg-sky-50 px-3 py-1 text-xs font-semibold text-brand">
+                      <span className="rounded-full bg-primary-50 px-3 py-1 text-xs font-semibold text-brand">
                         {tv('categories', order.category)}
                       </span>
                       <span

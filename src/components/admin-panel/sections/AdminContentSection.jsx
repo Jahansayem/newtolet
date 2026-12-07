@@ -1,10 +1,20 @@
 'use client'
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react'
-import { FiArrowDown, FiArrowUp, FiPlus, FiX } from 'react-icons/fi'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { FiArrowDown, FiArrowUp, FiEye, FiPlus, FiTrash2, FiUpload, FiX } from 'react-icons/fi'
+import { PromoPopupDialog } from '../../../../components/app/PromoPopup.jsx'
 import CoverPhotoManagement from '../../../Component/Admin/CoverPhotoManagement.jsx'
 import { CONTACT_INFO_FIELDS, MAX_FEATURED_LISTINGS, getSiteSettings, updateSiteSettings } from '../../../services/admin/settings'
 import { listProperties, listPropertiesByIds } from '../../../services/admin/properties'
+import { deletePromoImage, uploadPromoImage } from '../../../services/promoPopupService'
+import {
+  PROMO_CTA_LABEL_MAX,
+  PROMO_DEFAULT_CTA_URL,
+  PROMO_FREQUENCY_OPTIONS,
+  PROMO_TITLE_MAX,
+  normalizePromoPopup,
+  validatePromoPopupDraft,
+} from '../../../lib/promoPopup.js'
 import { useAdminMutation } from '../hooks/useAdminMutation'
 import { useDebouncedValue } from '../hooks/useDebouncedValue'
 import { useEntityParam } from '../hooks/useEntityParam'
@@ -17,6 +27,7 @@ import Tabs, { useTabPanelProps } from '../../ui/Tabs'
 
 const VIEWS = [
   { key: 'cover-photos', label: 'Cover photos' },
+  { key: 'promo-popup', label: 'Promo popup' },
   { key: 'featured', label: 'Featured listings' },
   { key: 'contact', label: 'Site contact' },
 ]
@@ -60,6 +71,7 @@ const AdminContentSection = () => {
       <Tabs tabs={VIEWS} value={active} onChange={(key) => setView(key === 'cover-photos' ? null : key)} ariaLabel="Content areas" />
       <div {...panelProps(active)} className="focus-visible:outline-none">
         {active === 'cover-photos' ? <CoverPhotoManagement /> : null}
+        {active === 'promo-popup' ? <PromoPopupForm /> : null}
         {active === 'featured' ? <FeaturedListingsEditor /> : null}
         {active === 'contact' ? <ContactInfoForm /> : null}
       </div>
@@ -131,7 +143,7 @@ const FeaturedListingsEditor = () => {
 
   if (error) {
     return (
-      <InlineAlert variant={error.permissionDenied ? 'permission' : 'danger'} title="Settings could not be loaded" action={<Button size="sm" onClick={() => void reload()}>Retry</Button>}>
+      <InlineAlert variant={error.permissionDenied ? 'permission' : 'danger'} title="Settings could not be loaded" action={{ label: 'Retry', onClick: () => void reload() }}>
         {error.message}
       </InlineAlert>
     )
@@ -237,6 +249,223 @@ const FeaturedListingsEditor = () => {
   )
 }
 
+// What is sent to admin_update_site_settings: the editable fields, trimmed. The RPC validates
+// them again and stamps the version.
+const promoPatch = (draft) => ({
+  enabled: draft?.enabled === true,
+  title: String(draft?.title || '').trim(),
+  image_url: String(draft?.image_url || '').trim(),
+  image_path: String(draft?.image_path || '').trim(),
+  cta_label: String(draft?.cta_label || '').trim(),
+  cta_url: String(draft?.cta_url || '').trim(),
+  frequency: draft?.frequency || 'session',
+})
+
+const PromoPopupForm = () => {
+  const { settings, setSettings, error, reload } = useSiteSettings()
+  const [draft, setDraft] = useState(null)
+  const [uploading, setUploading] = useState(false)
+  const [uploadError, setUploadError] = useState(null)
+  const [previewOpen, setPreviewOpen] = useState(false)
+  const fileInputRef = useRef(null)
+
+  useEffect(() => {
+    if (settings && draft === null) setDraft(promoPatch(settings.promo_popup))
+  }, [settings, draft])
+
+  const savedPatch = useMemo(() => promoPatch(settings?.promo_popup), [settings])
+  const dirty = draft !== null && JSON.stringify(promoPatch(draft)) !== JSON.stringify(savedPatch)
+  const problem = draft ? validatePromoPopupDraft(draft) : null
+  useUnsavedGuard(dirty)
+
+  const saveMutation = useAdminMutation((patch) => updateSiteSettings({ promo_popup: patch }), {
+    successMessage: 'Promo popup saved',
+    invalidate: ['settings'],
+    onSuccess: (result) => {
+      const previousPath = savedPatch.image_path
+      setSettings(result.data)
+      setDraft(promoPatch(result.data.promo_popup))
+      // The replaced image is no longer referenced anywhere.
+      if (previousPath && previousPath !== result.data.promo_popup.image_path) void deletePromoImage(previousPath)
+    },
+  })
+
+  const set = (key, value) => setDraft((current) => ({ ...current, [key]: value }))
+
+  // An image uploaded in this session but never saved would otherwise be left in storage.
+  const dropUnsavedImage = (path) => {
+    if (path && path !== savedPatch.image_path) void deletePromoImage(path)
+  }
+
+  const handleFile = async (event) => {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) return
+    setUploading(true)
+    setUploadError(null)
+    const result = await uploadPromoImage(file)
+    setUploading(false)
+    if (result.error) {
+      setUploadError(result.error.message || 'The image could not be uploaded.')
+      return
+    }
+    dropUnsavedImage(draft?.image_path)
+    setDraft((current) => ({ ...current, image_url: result.data.url, image_path: result.data.path }))
+  }
+
+  const removeImage = () => {
+    dropUnsavedImage(draft?.image_path)
+    setDraft((current) => ({ ...current, image_url: '', image_path: '', enabled: false }))
+  }
+
+  const discard = () => {
+    dropUnsavedImage(draft?.image_path)
+    setUploadError(null)
+    setDraft({ ...savedPatch })
+  }
+
+  if (error) {
+    return (
+      <InlineAlert variant={error.permissionDenied ? 'permission' : 'danger'} title="Settings could not be loaded" action={{ label: 'Retry', onClick: () => void reload() }}>
+        {error.message}
+      </InlineAlert>
+    )
+  }
+
+  return (
+    <form
+      className="ui-card space-y-5 p-5"
+      aria-labelledby="promo-heading"
+      onSubmit={(event) => {
+        event.preventDefault()
+        if (!draft || problem) return
+        void saveMutation.run(promoPatch(draft))
+      }}
+    >
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 id="promo-heading" className="text-base font-semibold text-ink">
+            Promo popup
+          </h2>
+          <p className="text-caption text-muted">
+            A banner shown in a popup when a visitor opens the site. Visitors can close it. Saving a change shows it again to people who closed the earlier one.
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          {dirty ? <Badge variant="warning">Unsaved changes</Badge> : null}
+          {settings ? <Badge variant={settings.promo_popup.enabled ? 'success' : 'neutral'}>{settings.promo_popup.enabled ? 'Live on the site' : 'Off'}</Badge> : null}
+        </div>
+      </div>
+
+      {!draft ? (
+        <div className="space-y-3" aria-hidden="true">
+          <Skeleton />
+          <Skeleton />
+          <Skeleton width="60%" />
+        </div>
+      ) : (
+        <div className="grid gap-5 lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)]">
+          <div className="space-y-3">
+            <span className="ui-label">Banner image</span>
+            {draft.image_url ? (
+              <img src={draft.image_url} alt="Current popup banner" className="w-full rounded-[var(--radius-card)] border border-line" />
+            ) : (
+              <div className="flex aspect-square w-full items-center justify-center rounded-[var(--radius-card)] border border-dashed border-line bg-canvas px-4 text-center text-caption text-muted">
+                No image yet. A square or portrait banner around 1080 px wide works best.
+              </div>
+            )}
+            <input ref={fileInputRef} type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" tabIndex={-1} aria-label="Choose a banner image" onChange={(event) => void handleFile(event)} />
+            <div className="flex flex-wrap gap-2">
+              <Button variant="secondary" icon={<FiUpload />} busy={uploading} busyLabel="Uploading…" onClick={() => fileInputRef.current?.click()}>
+                {draft.image_url ? 'Replace image' : 'Upload image'}
+              </Button>
+              {draft.image_url ? (
+                <Button variant="ghost" icon={<FiTrash2 />} disabled={uploading} onClick={removeImage}>
+                  Remove
+                </Button>
+              ) : null}
+            </div>
+            {uploadError ? (
+              <InlineAlert variant="danger" title="Upload failed">
+                {uploadError}
+              </InlineAlert>
+            ) : null}
+          </div>
+
+          <div className="space-y-4">
+            <label className="flex items-start gap-3 text-sm text-ink" htmlFor="promo-enabled">
+              <input id="promo-enabled" type="checkbox" className="mt-0.5" checked={draft.enabled} disabled={!draft.image_url} onChange={(event) => set('enabled', event.target.checked)} />
+              <span>
+                <span className="font-medium">Show the popup on the site</span>
+                <span className="block text-caption text-muted">{draft.image_url ? 'Turn off to hide it without losing the settings.' : 'Upload an image first.'}</span>
+              </span>
+            </label>
+
+            <div>
+              <label className="ui-label" htmlFor="promo-title">
+                Title
+              </label>
+              <input id="promo-title" type="text" className="ui-field" maxLength={PROMO_TITLE_MAX} placeholder="Good News! 🎉" value={draft.title} onChange={(event) => set('title', event.target.value)} />
+              <p className="ui-help">Shown at the top of the popup. Leave empty for the default title.</p>
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label className="ui-label" htmlFor="promo-cta-label">
+                  Button text
+                </label>
+                <input id="promo-cta-label" type="text" className="ui-field" maxLength={PROMO_CTA_LABEL_MAX} placeholder="Order Now" value={draft.cta_label} onChange={(event) => set('cta_label', event.target.value)} />
+              </div>
+              <div>
+                <label className="ui-label" htmlFor="promo-cta-url">
+                  Button link
+                </label>
+                <input id="promo-cta-url" type="text" className="ui-field" placeholder={PROMO_DEFAULT_CTA_URL} value={draft.cta_url} onChange={(event) => set('cta_url', event.target.value)} autoComplete="off" />
+              </div>
+            </div>
+            <p className="ui-help">
+              The link is a page on this site (for example {PROMO_DEFAULT_CTA_URL}) or a full https:// address. Leave it empty to show only the Close button.
+            </p>
+
+            <div>
+              <label className="ui-label" htmlFor="promo-frequency">
+                How often a visitor sees it
+              </label>
+              <select id="promo-frequency" className="ui-field" value={draft.frequency} onChange={(event) => set('frequency', event.target.value)}>
+                {PROMO_FREQUENCY_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {problem ? (
+              <InlineAlert variant="warning" title="Cannot save yet">
+                {problem}
+              </InlineAlert>
+            ) : null}
+          </div>
+        </div>
+      )}
+
+      <div className="flex flex-wrap justify-end gap-2">
+        <Button variant="secondary" icon={<FiEye />} disabled={!draft?.image_url || Boolean(problem)} onClick={() => setPreviewOpen(true)}>
+          Preview
+        </Button>
+        <Button variant="ghost" disabled={!dirty || saveMutation.busy || uploading} onClick={discard}>
+          Discard
+        </Button>
+        <Button type="submit" variant="primary" disabled={!dirty || Boolean(problem) || uploading} busy={saveMutation.busy} busyLabel="Saving…">
+          Save popup
+        </Button>
+      </div>
+
+      {draft?.image_url ? <PromoPopupDialog config={normalizePromoPopup(draft)} open={previewOpen} onClose={() => setPreviewOpen(false)} preview /> : null}
+    </form>
+  )
+}
+
 const ContactInfoForm = () => {
   const { settings, setSettings, error, reload } = useSiteSettings()
   const [draft, setDraft] = useState(null)
@@ -259,7 +488,7 @@ const ContactInfoForm = () => {
 
   if (error) {
     return (
-      <InlineAlert variant={error.permissionDenied ? 'permission' : 'danger'} title="Settings could not be loaded" action={<Button size="sm" onClick={() => void reload()}>Retry</Button>}>
+      <InlineAlert variant={error.permissionDenied ? 'permission' : 'danger'} title="Settings could not be loaded" action={{ label: 'Retry', onClick: () => void reload() }}>
         {error.message}
       </InlineAlert>
     )

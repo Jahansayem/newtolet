@@ -177,7 +177,7 @@ const AdminSettingsSection = () => {
           {settings?.maintenance_mode ? <Badge variant="danger">Maintenance on</Badge> : null}
         </div>
         {settingsError ? (
-          <InlineAlert variant={settingsError.permissionDenied ? 'permission' : 'danger'} title="Settings could not be loaded" action={<Button size="sm" onClick={() => void loadSettings()}>Retry</Button>}>
+          <InlineAlert variant={settingsError.permissionDenied ? 'permission' : 'danger'} title="Settings could not be loaded" action={{ label: 'Retry', onClick: () => void loadSettings() }}>
             {settingsError.message}
           </InlineAlert>
         ) : !settings ? (

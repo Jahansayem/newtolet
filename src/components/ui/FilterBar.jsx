@@ -16,7 +16,7 @@ import Button from './Button'
 export default function FilterBar({ search = null, filters = [], chips = [], onClearAll = null, actions = null, footerActions = null, resultCount = null, resultLabel = 'results', className = '' }) {
   const baseId = useId()
   return (
-    <form role="search" onSubmit={(event) => event.preventDefault()} className={`ui-card flex flex-col gap-3 p-4 ${className}`.trim()}>
+    <form role="search" onSubmit={(event) => event.preventDefault()} className={`flex flex-col gap-3 ${className}`.trim()}>
       <div className="flex flex-col gap-3 lg:flex-row lg:flex-wrap lg:items-end">
         {search ? (
           <label className="relative block min-w-0 flex-1 lg:min-w-[14rem]">

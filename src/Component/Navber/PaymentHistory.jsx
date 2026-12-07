@@ -6,7 +6,7 @@ import { useLanguage } from '../../i18n/useLanguage'
 const STATUS_STYLES = {
   awaiting_admin_approval: 'bg-yellow-100 text-yellow-800',
   credited: 'bg-green-100 text-green-800',
-  pending: 'bg-blue-100 text-blue-800',
+  pending: 'bg-primary-100 text-primary-800',
   failed: 'bg-red-100 text-red-800',
   cancelled: 'bg-gray-100 text-gray-800',
   refunded: 'bg-purple-100 text-purple-800',
@@ -58,7 +58,7 @@ const PaymentHistory = ({ userId }) => {
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <div className="bg-white rounded-lg shadow p-6 border-l-4 border-blue-600">
+        <div className="bg-white rounded-lg shadow p-6 border-l-4 border-primary-600">
           <p className="text-gray-600 text-sm font-medium">{t('payments.history.totalTransactions')}</p>
           <p className="text-3xl font-bold text-gray-900 mt-2">{payments.length}</p>
           <p className="text-xs text-gray-600 mt-1">{t('payments.history.totalTransactionsHint')}</p>

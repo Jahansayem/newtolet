@@ -226,6 +226,11 @@ const core = {
     contact: 'যোগাযোগ করুন',
   },
 
+  promo: {
+    title: 'সুখবর!',
+    orderNow: 'অর্ডার করুন',
+  },
+
   values: {
     divisions: {
       Dhaka: 'ঢাকা',

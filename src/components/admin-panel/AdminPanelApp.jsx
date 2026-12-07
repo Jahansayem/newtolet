@@ -15,6 +15,7 @@ import ContactUnlockRefundReview from '../../Component/Admin/ContactUnlockRefund
 import AdminShell from './AdminShell.jsx'
 import { ADMIN_NAV_ITEMS, getAdminNavItem, getAdminPanelTitle, resolveAdminTab } from './adminPanelConfig.js'
 import { useAdminQueueCounts } from './hooks/useAdminQueueCounts'
+import SectionBand from './SectionBand'
 import AdminAnalyticsSection from './sections/AdminAnalyticsSection.jsx'
 import AdminAuditLogSection from './sections/AdminAuditLogSection.jsx'
 import AdminContentSection from './sections/AdminContentSection.jsx'
@@ -22,6 +23,10 @@ import AdminCustomerOrdersSection from './sections/AdminCustomerOrdersSection.js
 import AdminCustomersSection from './sections/AdminCustomersSection.jsx'
 import AdminDashboardSection from './sections/AdminDashboardSection.jsx'
 import AdminFeedbackSection from './sections/AdminFeedbackSection.jsx'
+import AdminFieldAgentLeadsSection from './sections/AdminFieldAgentLeadsSection.jsx'
+import AdminFieldAgentListingsSection from './sections/AdminFieldAgentListingsSection.jsx'
+import AdminFieldAgentPayoutsSection from './sections/AdminFieldAgentPayoutsSection.jsx'
+import AdminFieldAgentsSection from './sections/AdminFieldAgentsSection.jsx'
 import AdminVerificationsSection from './sections/AdminVerificationsSection.jsx'
 import AdminReportsSection from './sections/AdminReportsSection.jsx'
 import AdminInquiriesSection from './sections/AdminInquiriesSection.jsx'
@@ -61,17 +66,6 @@ const AdminPanelApp = () => {
   const activeItem = getAdminNavItem(activeMenu)
   const allowed = activeItem ? access.hasPermission(activeItem.permission) : false
 
-  const handleMenuChange = (menuId) => {
-    const nextParams = new URLSearchParams(searchParams.toString())
-    nextParams.set('tab', menuId)
-    nextParams.delete('view')
-    nextParams.delete('edit')
-    // A selected row or queue filter belongs to the section being left.
-    nextParams.delete('id')
-    nextParams.delete('queue')
-    setSearchParams(nextParams)
-  }
-
   const userMeta = {
     name: user?.name,
     detail: user?.email || user?.phone,
@@ -84,9 +78,17 @@ const AdminPanelApp = () => {
     }
     switch (activeMenu) {
       case 'dashboard':
-        return <AdminDashboardSection onQuickAction={handleMenuChange} />
+        return <AdminDashboardSection />
       case 'payments':
         return <PaymentMonitoring />
+      case 'field-agents':
+        return <AdminFieldAgentsSection />
+      case 'agent-listings':
+        return <AdminFieldAgentListingsSection />
+      case 'agent-leads':
+        return <AdminFieldAgentLeadsSection />
+      case 'agent-payouts':
+        return <AdminFieldAgentPayoutsSection />
       case 'payment-links':
         return <AdminPaymentLinksSection />
       case 'referrals':
@@ -124,7 +126,7 @@ const AdminPanelApp = () => {
       case 'refunds':
         return <ContactUnlockRefundReview />
       default:
-        return <AdminDashboardSection onQuickAction={handleMenuChange} />
+        return <AdminDashboardSection />
     }
   }
 
@@ -137,6 +139,7 @@ const AdminPanelApp = () => {
         items={navItems}
         userMeta={userMeta}
       >
+        {allowed && activeItem?.badgeKey && activeMenu !== 'dashboard' ? <SectionBand badgeKey={activeItem.badgeKey} counts={counts} /> : null}
         {renderSection()}
       </AdminShell>
     </ToastProvider>

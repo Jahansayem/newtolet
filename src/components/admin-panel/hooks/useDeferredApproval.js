@@ -15,8 +15,21 @@ import { useToast } from '../../ui/ToastProvider'
  * commit(ids) -> standard admin result ({ data, error })
  * `heldIds` are the listings approved here: hide them while their row still
  * shows another status.
+ * `copy` rewords the toasts for things that are not listings (an agent application,
+ * a top-up): { effect, undone, failed(label) }.
  */
-export const useDeferredApproval = ({ commit, labelOf = (item) => item?.id, delayMs = 5000 }) => {
+const LISTING_COPY = {
+  effect: (seconds) => `Goes live in ${seconds} seconds unless you undo.`,
+  undone: 'The listing is still pending.',
+  failed: (label) => `${label} was not approved`,
+}
+
+export const useDeferredApproval = ({ commit, labelOf = (item) => item?.id, delayMs = 5000, copy = null }) => {
+  const words = { ...LISTING_COPY, ...(copy || {}) }
+  const wordsRef = useRef(words)
+  useEffect(() => {
+    wordsRef.current = words
+  })
   const toast = useToast()
   const entriesRef = useRef(new Map())
   const mountedRef = useRef(true)
@@ -45,7 +58,7 @@ export const useDeferredApproval = ({ commit, labelOf = (item) => item?.id, dela
       entriesRef.current.delete(id)
       if (entry.undone) {
         release(id)
-        toast.info(`Approval undone for ${entry.label}`, { description: 'The listing is still pending.' })
+        toast.info(`Approval undone for ${entry.label}`, { description: wordsRef.current.undone })
         return
       }
       let result
@@ -56,7 +69,7 @@ export const useDeferredApproval = ({ commit, labelOf = (item) => item?.id, dela
       }
       if (result?.error) {
         release(id)
-        toast.error(`${entry.label} was not approved`, {
+        toast.error(wordsRef.current.failed(entry.label), {
           description: result.error.message,
           action: result.error.retryable ? { label: 'Retry', onClick: () => approveRef.current?.(entry.item) } : null,
         })
@@ -74,7 +87,7 @@ export const useDeferredApproval = ({ commit, labelOf = (item) => item?.id, dela
       entriesRef.current.set(id, entry)
       setHeldIds((current) => new Set(current).add(id))
       entry.toastId = toast.success(`Approved ${label}`, {
-        description: `Goes live in ${Math.round(delayMs / 1000)} seconds unless you undo.`,
+        description: wordsRef.current.effect(Math.round(delayMs / 1000)),
         duration: delayMs,
         pauseOnHover: false,
         action: {

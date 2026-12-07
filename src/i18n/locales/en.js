@@ -226,6 +226,11 @@ const core = {
     contact: 'Contact us',
   },
 
+  promo: {
+    title: 'Good news!',
+    orderNow: 'Order Now',
+  },
+
   values: {
     divisions: {
       Dhaka: 'Dhaka',

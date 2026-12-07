@@ -1,0 +1,11 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [
+      "dist-next/**",
+      "out/**",
+      "out-static/**"
+    ],
+    "ignoreValues": []
+  }
+}

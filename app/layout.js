@@ -20,6 +20,11 @@ const hindSiliguri = Hind_Siliguri({
   variable: '--font-hind-siliguri',
 })
 
+// Browser chrome in the cover's logo teal.
+export const viewport = {
+  themeColor: '#1c7972',
+}
+
 export const metadata = {
   // No canonical or og:url here: those are per route (app/**/layout.js), otherwise every
   // page would inherit the home URL as its canonical.

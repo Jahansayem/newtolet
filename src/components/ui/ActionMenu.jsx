@@ -8,8 +8,9 @@ import Button from './Button'
  * Button that opens a small menu of actions (WAI-ARIA menu button).
  * items: [{ key, label, onSelect, icon?, tone?: 'danger', disabled? }]
  * Arrow keys move between items, Escape closes and returns focus to the button.
+ * placement 'top' opens the menu above the button, for a button at the bottom of a dialog.
  */
-export default function ActionMenu({ label = 'More actions', items = [], align = 'right', variant = 'secondary', size = 'md', icon = <FiMoreHorizontal />, iconOnly = false }) {
+export default function ActionMenu({ label = 'More actions', items = [], align = 'right', placement = 'bottom', variant = 'secondary', size = 'md', icon = <FiMoreHorizontal />, iconOnly = false }) {
   const [open, setOpen] = useState(false)
   const rootRef = useRef(null)
   const buttonRef = useRef(null)
@@ -92,7 +93,7 @@ export default function ActionMenu({ label = 'More actions', items = [], align =
           id={menuId}
           role="menu"
           aria-label={label}
-          className={`ui-card absolute z-40 mt-2 min-w-56 p-1 shadow-raised ${align === 'right' ? 'right-0' : 'left-0'}`}
+          className={`ui-card absolute z-40 min-w-56 p-1 shadow-raised ${placement === 'top' ? 'bottom-full mb-2' : 'mt-2'} ${align === 'right' ? 'right-0' : 'left-0'}`}
           onKeyDown={onMenuKeyDown}
         >
           {visible.map((item) => (

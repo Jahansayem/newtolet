@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useId, useRef } from 'react'
+import React, { useCallback, useEffect, useId, useRef, useState } from 'react'
 import Badge from './Badge'
 
 /**
@@ -12,6 +12,24 @@ export default function Tabs({ tabs = [], value, onChange, ariaLabel, variant = 
   const generatedId = useId()
   const baseId = idBase || generatedId
   const refs = useRef([])
+  const railRef = useRef(null)
+  // Fade only the edge that hides more tabs, so the first tab is never faded at rest.
+  const [fade, setFade] = useState('none')
+  const updateFade = useCallback(() => {
+    const rail = railRef.current
+    if (!rail) return
+    const start = rail.scrollLeft > 1
+    const end = rail.scrollLeft + rail.clientWidth < rail.scrollWidth - 1
+    setFade(start && end ? 'both' : start ? 'start' : end ? 'end' : 'none')
+  }, [])
+  useEffect(() => {
+    updateFade()
+    const rail = railRef.current
+    if (!rail || typeof ResizeObserver === 'undefined') return undefined
+    const observer = new ResizeObserver(updateFade)
+    observer.observe(rail)
+    return () => observer.disconnect()
+  }, [updateFade, tabs.length])
   const enabled = tabs.filter((tab) => !tab.disabled)
 
   const focusTab = (index) => {
@@ -36,7 +54,7 @@ export default function Tabs({ tabs = [], value, onChange, ariaLabel, variant = 
   const activeKey = tabs.some((tab) => tab.key === value) ? value : enabled[0]?.key
 
   return (
-    <div role="tablist" aria-label={ariaLabel} className={`ui-scroll-fade flex gap-1 overflow-x-auto ${variant === 'underline' ? 'border-b border-line' : ''} ${className}`.trim()}>
+    <div ref={railRef} onScroll={updateFade} data-fade={fade} role="tablist" aria-label={ariaLabel} className={`ui-scroll-fade flex gap-1 overflow-x-auto ${variant === 'underline' ? 'border-b border-line' : ''} ${className}`.trim()}>
       {tabs.map((tab, index) => {
         const selected = tab.key === activeKey
         const base = 'inline-flex min-h-11 shrink-0 items-center gap-2 px-4 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand'
@@ -67,7 +85,7 @@ export default function Tabs({ tabs = [], value, onChange, ariaLabel, variant = 
           >
             {tab.label}
             {typeof tab.count === 'number' ? (
-              <Badge variant={selected ? 'brand' : 'neutral'} aria-label={`${tab.count} items`}>
+              <Badge variant={tab.attention && tab.count > 0 ? 'attention' : selected ? 'brand' : 'neutral'} aria-label={`${tab.count} items`}>
                 {tab.count}
               </Badge>
             ) : null}

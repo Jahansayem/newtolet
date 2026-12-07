@@ -476,7 +476,7 @@ const Screen1PropertyDetails = () => {
                 value={occ}
                 checked={formData.occupancy === occ}
                 onChange={(e) => updateFormData({ occupancy: e.target.value })}
-                className='w-4 h-4 text-blue-600'
+                className='w-4 h-4 text-primary-600'
               />
               <span className='ml-3 font-medium text-sm md:text-base text-gray-800'>{tv('occupancy', occ)}</span>
             </label>
@@ -488,8 +488,8 @@ const Screen1PropertyDetails = () => {
       </div>
 
       {/* Info Box */}
-      <div className='bg-blue-50 border border-blue-200 rounded-lg p-3 md:p-4'>
-        <p className='text-xs md:text-sm text-blue-800'>
+      <div className='bg-primary-50 border border-primary-200 rounded-lg p-3 md:p-4'>
+        <p className='text-xs md:text-sm text-primary-800'>
           💡 <strong>{t('addProperty.tips.label')}</strong> {t('addProperty.tips.details')}
         </p>
       </div>

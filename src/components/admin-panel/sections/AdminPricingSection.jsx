@@ -255,21 +255,21 @@ const AdminPricingSection = () => {
           <h2 className="text-2xl font-bold">Credit Pricing Overview</h2>
           <div className="mt-6 grid grid-cols-2 gap-4">
             <div className="rounded-2xl bg-white/10 p-4">
-              <p className="text-sm text-blue-100">Total Packages</p>
+              <p className="text-sm text-primary-100">Total Packages</p>
               <p className="mt-2 text-3xl font-bold">{creditPackages.length}</p>
             </div>
             <div className="rounded-2xl bg-white/10 p-4">
-              <p className="text-sm text-blue-100">Active Packages</p>
+              <p className="text-sm text-primary-100">Active Packages</p>
               <p className="mt-2 text-3xl font-bold">
                 {creditPackages.filter((pkg) => pkg.is_active !== false).length}
               </p>
             </div>
             <div className="rounded-2xl bg-white/10 p-4">
-              <p className="text-sm text-blue-100">Shared Unlock Cost</p>
+              <p className="text-sm text-primary-100">Shared Unlock Cost</p>
               <p className="mt-2 text-3xl font-bold">{creditCosts.contact_view || 20}</p>
             </div>
             <div className="rounded-2xl bg-white/10 p-4">
-              <p className="text-sm text-blue-100">Theme</p>
+              <p className="text-sm text-primary-100">Theme</p>
               <p className="mt-2 text-3xl font-bold capitalize">{siteTheme}</p>
             </div>
           </div>

@@ -48,16 +48,18 @@ import FilterBar from '../../ui/FilterBar'
 import InlineAlert from '../../ui/InlineAlert'
 import Pagination from '../../ui/Pagination'
 import ReasonDialog from '../../ui/ReasonDialog'
-import StatCard from '../../ui/StatCard'
+import TotalsStrip from '../../ui/TotalsStrip'
+import { useMediaQuery } from '../../../hooks/useMediaQuery'
 import StatusPill from '../../ui/StatusPill'
 import Tabs, { tabPanelProps } from '../../ui/Tabs'
 
-const TABS = [
-  { key: 'pending', label: 'Pending' },
+// The two counts that need action sit on their tabs; the reference totals are in one strip.
+const buildTabs = (counts) => [
+  { key: 'pending', label: 'Pending', count: counts?.pending ?? undefined, attention: true },
   { key: 'approved', label: 'Approved' },
   { key: 'rejected', label: 'Rejected' },
   { key: '', label: 'All' },
-  { key: 'duplicates', label: 'Duplicates' },
+  { key: 'duplicates', label: 'Duplicates', count: counts?.duplicatePending ?? undefined },
 ]
 
 const formatDate = (value) => (value ? new Date(value).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '—')
@@ -327,6 +329,8 @@ const AdminPropertiesSection = () => {
   useShellHeader({ actions: editId ? null : headerActions })
 
   const countUnavailable = (key) => Boolean(counts) && counts.data[key] === null
+  const tabs = useMemo(() => buildTabs(counts?.data), [counts])
+  const isPhone = !useMediaQuery('(min-width: 768px)', { eager: true })
   const countIsStale = (key) => Boolean(counts) && counts.failedKeys.includes(key) && counts.data[key] !== null
   const staleHint = (key, hint = null) => (countIsStale(key) ? 'Last known value' : hint)
   // One message at a time: while the list itself shows an error, that message
@@ -354,12 +358,12 @@ const AdminPropertiesSection = () => {
               </div>
               <div className="min-w-[12rem] flex-1">
                 <div className="mb-0.5 flex items-center gap-x-2">
-                  <button type="button" className="ui-id-ticket hover:underline" aria-label={`Details of ${label}`} onClick={() => openDetails(property.id)}>
+                  <button type="button" className="ui-id-ticket cursor-pointer hover:underline" aria-label={`Details of ${label}`} onClick={() => openDetails(property.id)}>
                     {label}
                   </button>
                   <StatusPill status={property.status} />
                   {property.isDuplicatePhone ? (
-                    <button type="button" className="ui-badge ui-badge-danger hover:underline" onClick={() => openCompare(property.duplicatePhoneKey, property.contact_number)} aria-label={`Compare ${property.duplicateCount} listings with phone ${property.contact_number}`}>
+                    <button type="button" className="ui-badge ui-badge-warning cursor-pointer hover:underline" onClick={() => openCompare(property.duplicatePhoneKey, property.contact_number)} aria-label={`Compare ${property.duplicateCount} listings with phone ${property.contact_number}`}>
                       Duplicate phone ×{property.duplicateCount}
                     </button>
                   ) : null}
@@ -410,21 +414,33 @@ const AdminPropertiesSection = () => {
       { key: 'check', header: 'Check', render: (property) => <CompletenessBadge listing={property} /> },
   ]
 
-  // One horizontal group of icon buttons, each named after the listing it acts
-  // on. Details open from the listing's ID.
+  // Each action is named after the listing it acts on. Details open from the listing's ID.
+  // On a phone there is no hover to explain an icon, so the two decisions carry their
+  // words; Remove sits behind "More", never beside Approve.
   const rowActions = (property) => {
     const label = getPropertyDisplayLabel(property) || 'listing'
     return (
-      <div className="flex flex-nowrap items-center justify-end gap-1">
+      <div className="flex flex-wrap items-center justify-end gap-1 max-md:justify-start max-md:gap-2">
         {canModerate && property.status === 'pending' ? (
-          <>
-            <Button size="sm" variant="primary" iconOnly title="Approve" aria-label={`Approve ${label}`} onClick={() => approveNow(property)}>
-              <FiCheck />
-            </Button>
-            <Button size="sm" variant="danger-outline" iconOnly title="Reject" aria-label={`Reject ${label}`} onClick={() => setDecision({ ids: [property.id], status: 'rejected' })}>
-              <FiX />
-            </Button>
-          </>
+          isPhone ? (
+            <>
+              <Button size="sm" variant="primary" icon={<FiCheck />} aria-label={`Approve ${label}`} onClick={() => approveNow(property)}>
+                Approve
+              </Button>
+              <Button size="sm" variant="danger-outline" icon={<FiX />} aria-label={`Reject ${label}`} onClick={() => setDecision({ ids: [property.id], status: 'rejected' })}>
+                Reject
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button size="sm" variant="primary" iconOnly title="Approve" aria-label={`Approve ${label}`} onClick={() => approveNow(property)}>
+                <FiCheck />
+              </Button>
+              <Button size="sm" variant="danger-outline" iconOnly title="Reject" aria-label={`Reject ${label}`} onClick={() => setDecision({ ids: [property.id], status: 'rejected' })}>
+                <FiX />
+              </Button>
+            </>
+          )
         ) : null}
         {canFeature && property.status === 'approved' ? (
           <Button size="sm" variant="ghost" iconOnly title={property.is_featured ? 'Remove from featured' : 'Mark as featured'} aria-label={property.is_featured ? `Remove ${label} from featured` : `Mark ${label} as featured`} aria-pressed={property.is_featured} busy={featuredMutation.busy && featuredMutation.busyKey === property.id} onClick={() => void featuredMutation.run(property.id, !property.is_featured)}>
@@ -446,9 +462,13 @@ const AdminPropertiesSection = () => {
           <FiEdit2 />
         </Button>
         {canModerate ? (
-          <Button size="sm" variant="ghost" iconOnly title="Remove" aria-label={`Remove ${label}`} onClick={() => setRemoveTarget(property)}>
-            <FiTrash2 />
-          </Button>
+          <ActionMenu
+            label={`More actions for ${label}`}
+            size="sm"
+            variant="ghost"
+            iconOnly
+            items={[{ key: 'remove', label: 'Remove listing', icon: <FiTrash2 />, tone: 'danger', onSelect: () => setRemoveTarget(property) }]}
+          />
         ) : null}
       </div>
     )
@@ -587,13 +607,16 @@ const AdminPropertiesSection = () => {
         </InlineAlert>
       ) : null}
 
-      <div className="grid grid-cols-2 gap-4 md:grid-cols-5">
-        <StatCard label={PROPERTY_COUNT_LABELS.total} value={counts?.data?.total} loading={!counts} error={countUnavailable('total')} hint={staleHint('total')} />
-        <StatCard label={PROPERTY_COUNT_LABELS.approved} value={counts?.data?.approved} loading={!counts} error={countUnavailable('approved')} hint={staleHint('approved')} />
-        <StatCard label={PROPERTY_COUNT_LABELS.pending} value={counts?.data?.pending} loading={!counts} error={countUnavailable('pending')} hint={staleHint('pending')} tone={counts?.data?.pending > 0 ? 'warning' : 'neutral'} onClick={() => changeTab('pending')} />
-        <StatCard label={PROPERTY_COUNT_LABELS.rejected} value={counts?.data?.rejected} loading={!counts} error={countUnavailable('rejected')} hint={staleHint('rejected')} />
-        <StatCard label={PROPERTY_COUNT_LABELS.duplicatePending} value={counts?.data?.duplicatePending} loading={!counts} error={countUnavailable('duplicatePending')} tone={counts?.data?.duplicatePending > 0 ? 'danger' : 'neutral'} hint={staleHint('duplicatePending', 'Pending listings sharing a phone')} onClick={() => changeTab('duplicates')} />
-      </div>
+      <TotalsStrip
+        ariaLabel="Listing totals"
+        loading={!counts}
+        cells={['total', 'approved', 'rejected'].map((key) => ({
+          key,
+          label: PROPERTY_COUNT_LABELS[key],
+          value: countUnavailable(key) ? null : counts?.data?.[key],
+          meta: countUnavailable(key) ? 'Could not be counted' : staleHint(key),
+        }))}
+      />
 
       {countsFailed ? (
         <InlineAlert
@@ -602,11 +625,11 @@ const AdminPropertiesSection = () => {
           action={counts.error?.retryable === false || counts.error?.permissionDenied ? null : { label: 'Try again', onClick: retryFailedCounts, busy: countsBusy }}
         >
           {counts.error?.message || 'The request failed.'}
-          {hasStaleCounts ? ' The cards show the last known values.' : ''}
+          {hasStaleCounts ? ' The totals show the last known values.' : ''}
         </InlineAlert>
       ) : null}
 
-      <Tabs tabs={TABS} value={phoneKey ? '' : tab} onChange={changeTab} ariaLabel="Listing status" idBase="properties-tabs" />
+      <Tabs tabs={tabs} value={phoneKey ? '' : tab} onChange={changeTab} ariaLabel="Listing status" idBase="properties-tabs" />
 
       <div {...tabPanelProps('properties-tabs', phoneKey ? '' : tab)} className="space-y-4">
       {isDuplicatesTab ? (

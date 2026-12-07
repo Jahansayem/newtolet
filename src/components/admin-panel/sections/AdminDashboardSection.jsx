@@ -2,25 +2,16 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  BiImage,
-  BiPackage,
-  BiUser,
-} from 'react-icons/bi'
-import { GiHouse } from 'react-icons/gi'
-import {
-  MdAdd,
-  MdDashboard,
-  MdFeedback,
-  MdSettings,
-} from 'react-icons/md'
-import {
   getDashboardStats,
   getDailyListingReport,
   getDailySubmitterWiseListingReport,
 } from '../../../services/adminService'
-import { getCoverPhotos } from '../../../services/coverPhotoService'
-import StatCard from '../../ui/StatCard'
-import CustomerOrderCounters from '../customer-orders/CustomerOrderCounters'
+import { Link } from 'react-router-dom'
+import { FiAlertTriangle, FiArrowUpRight } from 'react-icons/fi'
+import Skeleton from '../../ui/Skeleton'
+import { buildPageHref } from '../../../lib/routePaths'
+import { useAdminPermissions } from '../../../contexts/AdminAccessContext'
+import { PERMISSIONS } from '../../../lib/adminPermissions'
 
 const REPORT_FILTER_PRESETS = {
   last7: 'last7',
@@ -146,20 +137,72 @@ const buildReportRangeLabel = (filter, startDate, endDate) => {
   return 'Last 7 Days'
 }
 
-// Neutral, token-based metric tile (the `tone` prop from the old gradient cards is ignored).
-const MetricCard = ({ label, value, meta, icon: Icon }) => <StatCard label={label} value={value} hint={meta} icon={Icon ? <Icon /> : null} />
+const numberFormat = new Intl.NumberFormat('en-US')
+const fmt = (value) => (value === null || value === undefined ? '—' : numberFormat.format(value))
+const adminTabHref = (tab) => buildPageHref('admin', { tab })
 
-const AdminDashboardSection = ({ onQuickAction }) => {
+/*
+  One queue in the "Needs action now" band: the count in the cover's gold, the queue name,
+  and a red flag when part of it has waited past 24h. The whole cell opens the queue.
+*/
+const QueueCell = ({ tab, label, value, overdue = 0, overdueLabel = 'over 24h', calmLabel = 'All within 24h' }) => {
+  // Keep the arrow on the last word so it never wraps onto a line of its own.
+  const words = String(label).split(' ')
+  const lastWord = words.pop()
+  return (
+  <Link
+    to={adminTabHref(tab)}
+    className="ui-band-cell group"
+    aria-label={`${label}: ${fmt(value)}${overdue > 0 ? `, ${overdue} ${overdueLabel}` : ''}. Open queue`}
+  >
+    {/* A count that could not be read prints a dash in white: gold is for a real number. */}
+    <span className={`block text-5xl ${value === null || value === undefined ? 'font-bold tabular-nums text-white/70' : 'ui-band-figure'}`}>{fmt(value)}</span>
+    <span className="mt-3 block text-sm font-semibold text-white">
+      {words.length ? `${words.join(' ')} ` : ''}
+      <span className="whitespace-nowrap">
+        {lastWord}
+        <FiArrowUpRight className="ms-1 inline-block align-[-2px] opacity-60 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:opacity-100" aria-hidden="true" />
+      </span>
+    </span>
+    {overdue > 0 ? (
+      <span className="ui-flag-red mt-2 whitespace-nowrap">
+        <FiAlertTriangle aria-hidden="true" />
+        {fmt(overdue)} {overdueLabel}
+      </span>
+    ) : (
+      <span className="ui-band-muted mt-2 block text-caption">
+        {value === null || value === undefined ? 'Not counted' : value > 0 ? calmLabel : 'Queue clear'}
+      </span>
+    )}
+  </Link>
+  )
+}
+
+const TotalCell = ({ label, value, meta }) => (
+  <div className="px-3 py-4 sm:px-5">
+    <p className="text-caption font-medium text-muted">{label}</p>
+    <p className="mt-1 text-2xl font-bold tabular-nums tracking-tight text-ink">{fmt(value)}</p>
+    {meta ? <p className="text-caption text-subtle">{meta}</p> : null}
+  </div>
+)
+
+const AdminDashboardSection = () => {
+  const { hasPermission } = useAdminPermissions()
   const [loading, setLoading] = useState(true)
+  // True when the last read of the counts failed outright: the band then says so
+  // instead of printing zeros that would read as "every queue is clear".
+  const [statsFailed, setStatsFailed] = useState(false)
   const [stats, setStats] = useState({
     totalUsers: 0,
     activeUsers: 0,
     totalProperties: 0,
-    pendingProperties: 0,
+    pendingProperties: null,
     totalOrders: 0,
     totalFeedback: 0,
+    pendingFeedback: null,
+    awaitingPayments: null,
+    customerOrdersAttention: null,
   })
-  const [coverPhotoCount, setCoverPhotoCount] = useState(0)
   const [todaysListingCount, setTodaysListingCount] = useState(0)
   const [listingReport, setListingReport] = useState({
     days: 7,
@@ -221,13 +264,11 @@ const AdminDashboardSection = ({ onQuickAction }) => {
       { data: todayReportData, error: todayReportError },
       { data: reportData, error: reportError },
       { data: submitterReportData, error: submitterReportError },
-      coverPhotosResult,
     ] = await Promise.all([
       getDashboardStats(),
       getDailyListingReport(1),
       getDailyListingReport(rangeOverride),
       getDailySubmitterWiseListingReport(rangeOverride),
-      getCoverPhotos(),
     ])
 
     if (!isMountedRef.current) {
@@ -236,6 +277,9 @@ const AdminDashboardSection = ({ onQuickAction }) => {
 
     if (!error && data) {
       setStats(data)
+      setStatsFailed(false)
+    } else {
+      setStatsFailed(true)
     }
 
     if (!todayReportError && todayReportData) {
@@ -248,10 +292,6 @@ const AdminDashboardSection = ({ onQuickAction }) => {
 
     if (!submitterReportError && submitterReportData) {
       setSubmitterListingReport(submitterReportData)
-    }
-
-    if (!coverPhotosResult.error) {
-      setCoverPhotoCount((coverPhotosResult.data || []).length)
     }
 
     const reportErrors = [todayReportError, reportError, submitterReportError].filter(Boolean)
@@ -325,322 +365,351 @@ const AdminDashboardSection = ({ onQuickAction }) => {
     void loadDashboardStats(nextRange)
   }
 
+  // The agent queues appear only for admins who can open them, and only once the
+  // field agent tables exist on this database.
+  const showAgentQueues = !stats.agentQueuesMissing && hasPermission(PERMISSIONS.AGENTS_VIEW)
+  const showLeadQueue = !stats.agentQueuesMissing && hasPermission(PERMISSIONS.ORDERS_MANAGE)
+  const bandCounts = [
+    ...(showAgentQueues ? [stats.agentApplications, stats.agentListings, stats.agentPayouts] : []),
+    ...(showLeadQueue ? [stats.agentLeadsToPlace] : []),
+    stats.pendingProperties,
+    stats.customerOrdersAttention,
+    stats.awaitingPayments,
+  ]
+  const uncounted = bandCounts.filter((value) => value === null || value === undefined).length
+  const countsUnavailable = statsFailed || uncounted === bandCounts.length
+  const queueTotal = bandCounts.reduce((sum, value) => sum + (value || 0), 0)
+  const overdueTotal =
+    (stats.pendingPropertiesOverdue || 0) +
+    (stats.customerOrdersOverdue || 0) +
+    (showAgentQueues ? (stats.agentApplicationsOverdue || 0) + (stats.agentListingsOverdue || 0) + (stats.agentPayoutsOverdue || 0) : 0) +
+    (showLeadQueue ? stats.agentLeadsToPlaceOverdue || 0 : 0)
+  const listingDays = listingReport.dailyCounts || []
+  const listingMax = Math.max(...listingDays.map((item) => item.count), 1)
+  const listingPeak = listingDays.reduce((peak, day) => (day.count > (peak?.count ?? 0) ? day : peak), null)
+
   return (
-    <div className="space-y-6">
-      {loading ? (
-        <div className="rounded-[var(--radius-panel)] border border-slate-200 bg-white p-10 text-center text-sm text-slate-500 shadow-sm">
-          Loading dashboard...
-        </div>
-      ) : null}
-
-      <div className={loading ? 'hidden' : 'space-y-6'}>
-        <div className="grid grid-cols-1 gap-6 md:grid-cols-2 2xl:grid-cols-4">
-          <MetricCard
-            label="Users"
-            value={stats.totalUsers}
-            meta={`${stats.activeUsers} active · ${stats.adminUsers ?? 0} admins`}
-            icon={BiUser}
-            tone="border-transparent bg-brand"
-          />
-          <MetricCard
-            label="Total Properties"
-            value={stats.totalProperties}
-            meta={`${stats.pendingProperties} pending`}
-            icon={GiHouse}
-            tone="border-transparent bg-success"
-          />
-          <MetricCard
-            label="Total Orders"
-            value={stats.totalOrders}
-            meta="All time"
-            icon={BiPackage}
-            tone="border-transparent bg-ink"
-          />
-          <MetricCard
-            label={reportRangeLabel}
-            value={listingReport.totalNewListings}
-            meta="New listings in range"
-            icon={MdDashboard}
-            tone="border-transparent bg-primary-700"
-          />
-        </div>
-
-        {/* Hidden for admins without orders.manage and until the customer orders migration is applied. */}
-        <CustomerOrderCounters title="Customer orders" hideOnError />
-
-        <div className="grid grid-cols-1 gap-6 xl:grid-cols-[1.5fr_1fr]">
-          <div className="rounded-[var(--radius-panel)] border border-slate-200 bg-white p-6 shadow-sm">
-            <div className="mb-6 flex flex-col gap-4 rounded-2xl border border-slate-200 bg-slate-50 p-4">
-              <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-                <div>
-                  <h2 className="text-lg font-semibold text-slate-900">Report Filters</h2>
-                  <p className="text-sm text-slate-500">
-                    Choose a preset or apply a custom date range up to 90 days.
-                  </p>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  {Object.values(REPORT_FILTER_PRESETS).map((preset) => (
-                    <button
-                      key={preset}
-                      type="button"
-                      onClick={() => handleReportPresetChange(preset)}
-                      className={`rounded-2xl px-4 py-2 text-sm font-medium transition ${
-                        reportFilter.preset === preset
-                          ? 'bg-brand text-white'
-                          : 'bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-100'
-                      }`}
-                    >
-                      {preset === REPORT_FILTER_PRESETS.last7
-                        ? 'Last 7 Days'
-                        : preset === REPORT_FILTER_PRESETS.month
-                          ? 'This Month'
-                          : 'Custom Range'}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {reportFilter.preset === REPORT_FILTER_PRESETS.custom ? (
-                <div className="flex flex-col gap-3 md:flex-row md:items-end">
-                  <div className="flex-1">
-                    <label className="mb-1 block text-sm font-medium text-slate-700">From</label>
-                    <input
-                      type="date"
-                      value={reportFilter.startDate}
-                      max={reportFilter.endDate || undefined}
-                      onChange={(event) =>
-                        setReportFilter((current) => ({
-                          ...current,
-                          preset: REPORT_FILTER_PRESETS.custom,
-                          startDate: event.target.value,
-                        }))
-                      }
-                      className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700 outline-none transition focus:border-brand"
-                    />
-                  </div>
-                  <div className="flex-1">
-                    <label className="mb-1 block text-sm font-medium text-slate-700">To</label>
-                    <input
-                      type="date"
-                      value={reportFilter.endDate}
-                      min={reportFilter.startDate || undefined}
-                      onChange={(event) =>
-                        setReportFilter((current) => ({
-                          ...current,
-                          preset: REPORT_FILTER_PRESETS.custom,
-                          endDate: event.target.value,
-                        }))
-                      }
-                      className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700 outline-none transition focus:border-brand"
-                    />
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleApplyCustomReportRange}
-                    className="rounded-2xl bg-slate-900 px-5 py-3 text-sm font-semibold text-white transition hover:bg-slate-800"
-                  >
-                    Apply
-                  </button>
-                </div>
-              ) : null}
-
-              {reportErrorMessage ? (
-                <div className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700">
-                  {reportErrorMessage}
-                </div>
-              ) : null}
-            </div>
-
-            <div className="flex items-start justify-between gap-4">
+    <div className="space-y-6" aria-busy={loading || undefined}>
+      {/* Needs action now: the work waiting, printed the way the cover prints its offer. */}
+      <section className="ui-band" aria-labelledby="admin-needs-action">
+        <div className="grid xl:grid-cols-[minmax(0,1fr)_19rem]">
+          <div className="p-5 sm:p-7">
+            <div className="flex flex-wrap items-end justify-between gap-3">
               <div>
-                <h3 className="text-xl font-semibold text-slate-900">Listing Report</h3>
-                <p className="text-sm text-slate-500">{reportRangeDescription}</p>
+                <h2 id="admin-needs-action" className="text-2xl font-bold tracking-tight text-white">
+                  Needs action now
+                </h2>
+                <p className="ui-band-muted mt-1 text-sm">
+                  {loading
+                    ? 'Counting the queues…'
+                    : countsUnavailable
+                      ? "Couldn't count the queues. This is not an all-clear."
+                      : queueTotal === 0 && uncounted === 0
+                        ? 'Every queue is clear.'
+                        : `${fmt(queueTotal)} items across your queues${overdueTotal > 0 ? `, ${fmt(overdueTotal)} overdue` : ''}${uncounted > 0 ? `. ${fmt(uncounted)} ${uncounted === 1 ? 'queue' : 'queues'} could not be counted` : ''}.`}
+                </p>
+                {!loading && (countsUnavailable || uncounted > 0) ? (
+                  <button type="button" className="ui-btn ui-btn-sm ui-btn-on-band mt-3" onClick={() => void loadDashboardStats()}>
+                    Try again
+                  </button>
+                ) : null}
               </div>
-              <div className="rounded-2xl bg-slate-100 px-4 py-3 text-sm text-slate-600">
-                Total: <span className="font-semibold text-slate-900">{listingReport.totalNewListings}</span>
-              </div>
+              {stats.failedPayments7d > 0 ? (
+                <Link to={adminTabHref('payments')} className="ui-flag-red !px-3 !py-1.5 !text-sm hover:brightness-110">
+                  <FiAlertTriangle aria-hidden="true" />
+                  {fmt(stats.failedPayments7d)} failed {stats.failedPayments7d === 1 ? 'payment' : 'payments'} this week
+                </Link>
+              ) : null}
             </div>
 
-            <div className="mt-6 space-y-3">
-              {(listingReport.dailyCounts || []).map((day) => {
-                const maxCount = Math.max(...(listingReport.dailyCounts || []).map((item) => item.count), 1)
-                const width = `${Math.max((day.count / maxCount) * 100, day.count > 0 ? 12 : 0)}%`
-
-                return (
-                  <div key={day.date} className="grid grid-cols-[80px_1fr_40px] items-center gap-3">
-                    <span className="text-sm font-medium text-slate-600">{day.label}</span>
-                    <div className="h-3 overflow-hidden rounded-full bg-slate-100">
-                      <div className="h-full rounded-full bg-brand" style={{ width }} />
-                    </div>
-                    <span className="text-right text-sm font-semibold text-slate-900">{day.count}</span>
+            {/* Cells share each row equally, so a short last row spans the width instead of leaving a hole. */}
+            <div className="-mx-4 mt-5 flex flex-wrap gap-y-2 [&>*]:min-w-[50%] [&>*]:flex-1 lg:[&>*]:min-w-[25%]">
+              {loading ? (
+                [0, 1, 2, 3, 4, 5, 6].map((key) => (
+                  <div key={key} className="px-4 py-3.5">
+                    <Skeleton className="!bg-white/15 h-12 w-20" />
+                    <Skeleton className="!bg-white/10 mt-3 h-4 w-28" />
                   </div>
+                ))
+              ) : (
+                <>
+                  {/* The owner's order: field agents first, then listing review, then paid orders and payments. */}
+                  {showAgentQueues ? (
+                    <QueueCell tab="field-agents" label="Agent applications" value={stats.agentApplications} overdue={stats.agentApplicationsOverdue} />
+                  ) : null}
+                  {showAgentQueues ? (
+                    <QueueCell tab="agent-listings" label="Agent listings" value={stats.agentListings} overdue={stats.agentListingsOverdue} />
+                  ) : null}
+                  {showLeadQueue ? (
+                    <QueueCell
+                      tab="agent-leads"
+                      label="Paid orders to place"
+                      value={stats.agentLeadsToPlace}
+                      overdue={stats.agentLeadsToPlaceOverdue}
+                      calmLabel="Paid within 24h"
+                    />
+                  ) : null}
+                  {showAgentQueues ? (
+                    <QueueCell
+                      tab="agent-payouts"
+                      label="Payouts to pay"
+                      value={stats.agentPayouts}
+                      overdue={stats.agentPayoutsOverdue}
+                      calmLabel="Requested within 24h"
+                    />
+                  ) : null}
+                  <QueueCell
+                    tab="properties"
+                    label="Listings to review"
+                    value={stats.pendingProperties}
+                    overdue={stats.pendingPropertiesOverdue}
+                  />
+                  <QueueCell
+                    tab="customer-orders"
+                    label="Customer orders"
+                    value={stats.customerOrdersAttention}
+                    overdue={stats.customerOrdersOverdue}
+                    overdueLabel="overdue"
+                    calmLabel="Claims and follow-ups on time"
+                  />
+                  {/* Credit top-ups (payment_transactions); order payment claims live under Customer orders. */}
+                  <QueueCell tab="payments" label="Top-ups to verify" value={stats.awaitingPayments} />
+                </>
+              )}
+            </div>
+            {/* Feedback can wait behind the queues above, so it is a line, not a cell. */}
+            {!loading && stats.pendingFeedback > 0 ? (
+              <p className="ui-band-muted mt-4 text-sm">
+                <Link to={adminTabHref('feedback')} className="font-semibold text-white underline decoration-white/40 underline-offset-4 hover:decoration-white">
+                  {fmt(stats.pendingFeedback)} feedback {stats.pendingFeedback === 1 ? 'item' : 'items'} to moderate
+                </Link>
+                {stats.pendingFeedbackOverdue > 0 ? `, ${fmt(stats.pendingFeedbackOverdue)} over 24h` : ''}
+              </p>
+            ) : null}
+          </div>
+
+          <div className="ui-band-rule border-t bg-teal-night/70 p-5 sm:p-7 xl:border-t-0 xl:border-l">
+            <h3 className="text-sm font-semibold text-white">Today</h3>
+            <p className="mt-3 text-5xl font-bold tabular-nums tracking-tight text-white">
+              {loading ? <Skeleton className="!bg-white/15 h-12 w-16" /> : fmt(todaysListingCount)}
+            </p>
+            <p className="ui-band-muted mt-1 text-sm">new listings submitted</p>
+            <dl className="ui-band-rule mt-5 grid grid-cols-2 gap-4 border-t pt-4">
+              <div>
+                <dt className="ui-band-muted text-caption">Orders, 7 days</dt>
+                <dd className="text-xl font-bold tabular-nums text-white">{loading ? '…' : fmt(stats.newOrders7d)}</dd>
+              </div>
+              <div>
+                <dt className="ui-band-muted text-caption">New users, 7 days</dt>
+                <dd className="text-xl font-bold tabular-nums text-white">{loading ? '…' : fmt(stats.newUsers7d)}</dd>
+              </div>
+            </dl>
+          </div>
+        </div>
+      </section>
+
+      {/* Totals: reference numbers, deliberately quiet. */}
+      <section aria-label="Platform totals" className="ui-kpi-strip grid-cols-3">
+        <TotalCell label="Users" value={loading ? null : stats.totalUsers} meta={loading ? null : `${fmt(stats.activeUsers)} active · ${fmt(stats.adminUsers ?? 0)} admins`} />
+        <TotalCell label="Properties" value={loading ? null : stats.totalProperties} meta={loading ? null : `${fmt(stats.approvedProperties)} live`} />
+        <TotalCell label="Orders, all time" value={loading ? null : stats.totalOrders} />
+      </section>
+
+      <div>
+        <section className="ui-card p-5 sm:p-6" aria-labelledby="admin-listing-report">
+          <div className="flex flex-col gap-4 2xl:flex-row 2xl:items-start 2xl:justify-between">
+            <div>
+              <h2 id="admin-listing-report" className="text-lg font-semibold text-ink">New listings</h2>
+              <p className="text-sm text-muted">{reportRangeDescription}</p>
+            </div>
+            <div className="flex flex-wrap gap-2" role="group" aria-label="Report range">
+              {Object.values(REPORT_FILTER_PRESETS).map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  aria-pressed={reportFilter.preset === preset}
+                  onClick={() => handleReportPresetChange(preset)}
+                  className="ui-chip"
+                >
+                  {preset === REPORT_FILTER_PRESETS.last7
+                    ? 'Last 7 days'
+                    : preset === REPORT_FILTER_PRESETS.month
+                      ? 'This month'
+                      : 'Custom'}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {reportFilter.preset === REPORT_FILTER_PRESETS.custom ? (
+            <div className="mt-4 flex flex-col gap-3 rounded-[var(--radius-card)] bg-canvas p-4 md:flex-row md:items-end">
+              <label className="flex-1">
+                <span className="ui-label mb-1 block">From</span>
+                <input
+                  type="date"
+                  value={reportFilter.startDate}
+                  max={reportFilter.endDate || undefined}
+                  onChange={(event) =>
+                    setReportFilter((current) => ({
+                      ...current,
+                      preset: REPORT_FILTER_PRESETS.custom,
+                      startDate: event.target.value,
+                    }))
+                  }
+                  className="ui-field w-full"
+                />
+              </label>
+              <label className="flex-1">
+                <span className="ui-label mb-1 block">To</span>
+                <input
+                  type="date"
+                  value={reportFilter.endDate}
+                  min={reportFilter.startDate || undefined}
+                  onChange={(event) =>
+                    setReportFilter((current) => ({
+                      ...current,
+                      preset: REPORT_FILTER_PRESETS.custom,
+                      endDate: event.target.value,
+                    }))
+                  }
+                  className="ui-field w-full"
+                />
+              </label>
+              <button type="button" onClick={handleApplyCustomReportRange} className="ui-btn ui-btn-primary">
+                Apply range
+              </button>
+            </div>
+          ) : null}
+
+          {reportErrorMessage ? (
+            <p role="alert" className="mt-4 rounded-[var(--radius-card)] bg-danger-soft px-4 py-3 text-sm font-medium text-danger">
+              {reportErrorMessage}
+            </p>
+          ) : null}
+
+          <div className="mt-6 flex items-baseline gap-3">
+            <p className="text-4xl font-bold tabular-nums tracking-tight text-ink">{fmt(listingReport.totalNewListings)}</p>
+            <p className="text-sm text-muted">
+              listings in {reportRangeLabel.toLowerCase()}
+              {listingPeak && listingPeak.count > 0 ? ` · busiest day ${listingPeak.label} (${fmt(listingPeak.count)})` : ''}
+            </p>
+          </div>
+
+          <ol className="mt-5 space-y-2.5" aria-label="New listings per day">
+            {listingDays.map((day) => {
+              const width = `${Math.max((day.count / listingMax) * 100, day.count > 0 ? 6 : 0)}%`
+              const isPeak = listingPeak && day.date === listingPeak.date && day.count > 0
+              return (
+                <li key={day.date} className="grid grid-cols-[4.5rem_minmax(0,1fr)_2.5rem] items-center gap-3">
+                  <span className="text-sm text-muted">{day.label}</span>
+                  <span className="h-3 overflow-hidden rounded-full bg-brand-soft">
+                    <span
+                      className={`block h-full rounded-full ${isPeak ? 'bg-marigold-500' : 'bg-brand'}`}
+                      style={{ width }}
+                    />
+                  </span>
+                  <span className={`text-right text-sm tabular-nums ${isPeak ? 'font-bold text-ink' : 'font-semibold text-ink'}`}>{day.count}</span>
+                </li>
+              )
+            })}
+          </ol>
+        </section>
+
+      </div>
+
+      <section className="ui-card p-5 sm:p-6" aria-labelledby="admin-submitters">
+        <div className="flex flex-col gap-3 border-b border-line pb-4 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <h2 id="admin-submitters" className="text-lg font-semibold text-ink">Listings by submitter</h2>
+            <p className="text-sm text-muted">
+              Who created listings today and across {reportRangeLabel.toLowerCase()}.
+            </p>
+          </div>
+          <p className="text-sm text-muted">
+            Today <span className="font-bold tabular-nums text-ink">{fmt(submitterListingReport.todayTotal || 0)}</span>
+            <span className="mx-2 text-line" aria-hidden="true">|</span>
+            In range <span className="font-bold tabular-nums text-ink">{fmt(submitterListingReport.grandTotal || 0)}</span>
+          </p>
+        </div>
+
+        {dashboardSubmitters.length === 0 ? (
+          <div className="py-10 text-center">
+            <p className="text-base font-semibold text-ink">No listings from submitters yet</p>
+            <p className="mt-2 text-sm text-muted">
+              Nobody submitted a listing in {reportRangeLabel.toLowerCase()}. New submissions appear here as they arrive.
+            </p>
+          </div>
+        ) : (
+          <div className="mt-5 space-y-6">
+            <ul className="flex flex-wrap gap-2" aria-label="Listings created today by submitter">
+              {(submittersWithListingsToday.length > 0 ? submittersWithListingsToday : dashboardSubmitters).map((submitter) => {
+                const today = submitterListingReport.todayCountsBySubmitterId?.[submitter.id] || 0
+                return (
+                  <li
+                    key={submitter.id}
+                    className={`inline-flex items-center gap-2 rounded-[var(--radius-pill)] border py-1.5 pl-3 pr-1.5 text-sm ${
+                      today > 0 ? 'border-brand/30 bg-brand-soft text-ink' : 'border-line text-muted'
+                    }`}
+                  >
+                    <span className="font-medium">{submitter.name}</span>
+                    <span className={`inline-flex min-w-7 justify-center rounded-full px-2 py-0.5 text-caption font-bold tabular-nums ${today > 0 ? 'bg-brand text-white' : 'bg-canvas text-muted'}`}>
+                      {today}
+                    </span>
+                  </li>
                 )
               })}
-            </div>
-          </div>
+            </ul>
 
-          <div className="space-y-6">
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div className="rounded-[var(--radius-panel)] border border-slate-200 bg-white p-5 shadow-sm">
-                <p className="text-sm text-slate-500">Today&apos;s Listings</p>
-                <p className="mt-2 text-3xl font-bold text-slate-900">{todaysListingCount}</p>
-                <p className="mt-2 text-xs font-medium text-slate-400">Fresh property submissions today</p>
-              </div>
-              <div className="rounded-[var(--radius-panel)] border border-slate-200 bg-white p-5 shadow-sm">
-                <p className="text-sm text-slate-500">Cover Photos</p>
-                <p className="mt-2 text-3xl font-bold text-slate-900">{coverPhotoCount}</p>
-                <p className="mt-2 text-xs font-medium text-slate-400">Homepage cover assets</p>
-              </div>
-              <div className="rounded-[var(--radius-panel)] border border-slate-200 bg-white p-5 shadow-sm">
-                <p className="text-sm text-slate-500">Pending Review</p>
-                <p className="mt-2 text-3xl font-bold text-slate-900">{stats.pendingProperties}</p>
-                <p className="mt-2 text-xs font-medium text-slate-400">Properties awaiting moderation</p>
-              </div>
-              <div className="rounded-[var(--radius-panel)] border border-slate-200 bg-white p-5 shadow-sm">
-                <p className="text-sm text-slate-500">Feedback</p>
-                <p className="mt-2 text-3xl font-bold text-slate-900">{stats.totalFeedback}</p>
-                <p className="mt-2 text-xs font-medium text-slate-400">Customer reviews and comments</p>
-              </div>
-            </div>
-
-            <div className="rounded-[var(--radius-panel)] border border-slate-200 bg-white p-6 shadow-sm">
-              <h3 className="text-lg font-semibold text-slate-900">Quick Actions</h3>
-              <div className="mt-4 grid grid-cols-1 gap-3">
-                {[
-                  ['users', 'Manage users', BiUser],
-                  ['properties', 'Review properties', GiHouse],
-                  ['orders', 'Update orders', BiPackage],
-                  ['feedback', 'Moderate feedback', MdFeedback],
-                  ['credits', 'Adjust credits', MdSettings],
-                  ['content', 'Refresh banners', BiImage],
-                  ['inquiries', 'Review inquiries', MdAdd],
-                ].map(([key, label, Icon]) => (
-                  <button
-                    key={key}
-                    type="button"
-                    onClick={() => onQuickAction(key)}
-                    className="flex min-h-11 items-center gap-3 rounded-[var(--radius-card)] border border-line bg-canvas px-4 py-3 text-left text-sm font-medium text-ink transition hover:border-brand hover:bg-brand-soft"
-                  >
-                    <span className="inline-flex h-10 w-10 items-center justify-center rounded-[var(--radius-card)] bg-surface text-brand shadow-card" aria-hidden="true">
-                      <Icon />
-                    </span>
-                    <span>{label}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div className="rounded-[var(--radius-panel)] border border-slate-200 bg-white p-6 shadow-sm">
-          <div className="flex flex-col gap-3 border-b border-slate-100 pb-4 sm:flex-row sm:items-start sm:justify-between">
-            <div>
-              <h3 className="text-xl font-semibold text-slate-900">Daily User-Wise Listing</h3>
-              <p className="text-sm text-slate-500">
-                See how many listings each submitter created today and across {reportRangeLabel.toLowerCase()}.
-              </p>
-            </div>
-            <div className="rounded-2xl bg-slate-100 px-4 py-3 text-sm text-slate-600">
-              Total: <span className="font-semibold text-slate-900">{submitterListingReport.grandTotal || 0}</span>
-            </div>
-          </div>
-
-          {dashboardSubmitters.length === 0 ? (
-            <div className="py-10 text-center">
-              <p className="text-base font-semibold text-slate-800">No user-wise listings found</p>
-              <p className="mt-2 text-sm text-slate-500">
-                No users have submitted any property listings in {reportRangeLabel.toLowerCase()}.
-              </p>
-            </div>
-          ) : (
-            <div className="mt-6 space-y-6">
-              <div className="rounded-[var(--radius-card)] border border-line bg-canvas p-4">
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                  <div>
-                    <h4 className="text-base font-semibold text-slate-900">Today User-Wise Listing</h4>
-                    <p className="text-sm text-slate-600">Submitters with new listings today.</p>
-                  </div>
-                  <div className="rounded-2xl bg-white px-4 py-3 text-sm text-slate-700 shadow-sm">
-                    Today Total: <span className="font-semibold text-slate-900">{submitterListingReport.todayTotal || 0}</span>
-                  </div>
-                </div>
-                <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                  {(submittersWithListingsToday.length > 0 ? submittersWithListingsToday : dashboardSubmitters).map((submitter) => (
-                    <div key={submitter.id} className="ui-card p-4">
-                      <p className="text-sm font-medium text-slate-600">{submitter.name}</p>
-                      <p className="mt-2 text-2xl font-bold text-slate-900">
-                        {submitterListingReport.todayCountsBySubmitterId?.[submitter.id] || 0}
-                      </p>
-                      <p className="mt-1 text-xs text-slate-500">Listings created today</p>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div className="overflow-x-auto">
-                <table className="min-w-full border-separate border-spacing-0">
-                  <thead>
-                    <tr>
-                      <th className="sticky left-0 bg-white px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
-                        Day
+            <div className="overflow-x-auto">
+              <table className="min-w-full border-separate border-spacing-0 tabular-nums">
+                <thead>
+                  <tr>
+                    <th className="sticky left-0 bg-surface px-4 py-3 text-left text-caption font-semibold text-muted">Day</th>
+                    {dashboardSubmitters.map((submitter) => (
+                      <th key={submitter.id} className="whitespace-nowrap px-4 py-3 text-right text-caption font-semibold text-muted">
+                        {submitter.name}
                       </th>
-                      {dashboardSubmitters.map((submitter) => (
-                        <th
-                          key={submitter.id}
-                          className="whitespace-nowrap px-4 py-3 text-right text-xs font-semibold uppercase tracking-wide text-slate-500"
-                        >
-                          {submitter.name}
-                        </th>
-                      ))}
-                      <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wide text-slate-500">
-                        Total
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {submitterListingReport.dailyRows.map((day) => (
-                      <tr key={day.date}>
-                        <td className="sticky left-0 border-t border-slate-100 bg-white px-4 py-3 text-sm font-medium text-slate-700">
-                          {day.label}
-                        </td>
-                        {dashboardSubmitters.map((submitter) => (
+                    ))}
+                    <th className="px-4 py-3 text-right text-caption font-semibold text-muted">Total</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {submitterListingReport.dailyRows.map((day) => (
+                    <tr key={day.date}>
+                      <td className="sticky left-0 border-t border-line bg-surface px-4 py-2.5 text-sm font-medium text-ink">{day.label}</td>
+                      {dashboardSubmitters.map((submitter) => {
+                        const count = day.countsBySubmitterId?.[submitter.id] || 0
+                        return (
                           <td
                             key={`${day.date}-${submitter.id}`}
-                            className="border-t border-slate-100 px-4 py-3 text-right text-sm text-slate-700"
+                            className={`border-t border-line px-4 py-2.5 text-right text-sm ${count > 0 ? 'font-semibold text-ink' : 'text-subtle'}`}
                           >
-                            {day.countsBySubmitterId?.[submitter.id] || 0}
+                            {count}
                           </td>
-                        ))}
-                        <td className="border-t border-slate-100 px-4 py-3 text-right text-sm font-semibold text-slate-900">
-                          {day.total || 0}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                  <tfoot>
-                    <tr>
-                      <td className="sticky left-0 border-t-2 border-slate-200 bg-slate-50 px-4 py-3 text-sm font-semibold text-slate-900">
-                        Total
-                      </td>
-                      {dashboardSubmitters.map((submitter) => (
-                        <td
-                          key={`total-${submitter.id}`}
-                          className="border-t-2 border-slate-200 bg-slate-50 px-4 py-3 text-right text-sm font-semibold text-slate-900"
-                        >
-                          {submitterListingReport.totalsBySubmitterId?.[submitter.id] || 0}
-                        </td>
-                      ))}
-                      <td className="border-t-2 border-slate-200 bg-slate-50 px-4 py-3 text-right text-sm font-semibold text-slate-900">
-                        {submitterListingReport.grandTotal || 0}
-                      </td>
+                        )
+                      })}
+                      <td className="border-t border-line px-4 py-2.5 text-right text-sm font-semibold text-ink">{day.total || 0}</td>
                     </tr>
-                  </tfoot>
-                </table>
-              </div>
+                  ))}
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <td className="sticky left-0 border-t-2 border-ink/15 bg-canvas px-4 py-3 text-sm font-semibold text-ink">Total</td>
+                    {dashboardSubmitters.map((submitter) => (
+                      <td key={`total-${submitter.id}`} className="border-t-2 border-ink/15 bg-canvas px-4 py-3 text-right text-sm font-bold text-ink">
+                        {submitterListingReport.totalsBySubmitterId?.[submitter.id] || 0}
+                      </td>
+                    ))}
+                    <td className="border-t-2 border-ink/15 bg-canvas px-4 py-3 text-right text-sm font-bold text-ink">
+                      {submitterListingReport.grandTotal || 0}
+                    </td>
+                  </tr>
+                </tfoot>
+              </table>
             </div>
-          )}
-        </div>
-      </div>
+          </div>
+        )}
+      </section>
     </div>
   )
 }

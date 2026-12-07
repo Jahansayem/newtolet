@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { FiActivity, FiDownload, FiEye, FiPhone, FiRefreshCw, FiUnlock, FiUsers } from 'react-icons/fi'
+import { FiActivity, FiDownload, FiEye, FiMessageSquare, FiPhone, FiRefreshCw, FiUnlock, FiUsers } from 'react-icons/fi'
 import { exportCustomersCsv, exportDailyStatsCsv, getCustomerDailyStats, getCustomerTimeline, getTopViewedListings, listCustomers } from '../../../services/admin/customers'
 import { RANGE_PRESETS, buildRange, formatDateKey, formatRangeLabel } from '../../../lib/adminDateRange'
 import { CUSTOMER_EVENT_LABELS, CUSTOMER_EVENT_TONES, describeEvent, groupTimelineByDay } from '../../../lib/customerStats'
@@ -143,6 +143,7 @@ const AdminCustomersSection = () => {
   const totals = stats?.totals
   const daily = stats?.daily || []
   const loading = statsStatus === 'loading'
+  const failed = statsStatus === 'error'
   const maxDay = Math.max(...daily.map((day) => SEGMENTS.reduce((sum, segment) => sum + (day[segment.key] || 0), 0)), 1)
   const trackingSince = totals?.tracking_since ? new Date(totals.tracking_since) : null
   const rangePredatesTracking = trackingSince && range.startDate < trackingSince
@@ -209,7 +210,7 @@ const AdminCustomersSection = () => {
       </section>
 
       {statsStatus === 'error' ? (
-        <InlineAlert variant={statsError?.permissionDenied ? 'permission' : 'danger'} title="Customer activity could not be loaded" action={<Button size="sm" onClick={() => void loadOverview()}>Retry</Button>}>
+        <InlineAlert variant={statsError?.permissionDenied ? 'permission' : 'danger'} title="Customer activity could not be loaded" action={{ label: 'Retry', onClick: () => void loadOverview() }}>
           {statsError?.code === 'MISSING_RPC' ? 'The customer_events migration has not been applied to the database yet.' : statsError?.message}
         </InlineAlert>
       ) : null}
@@ -220,12 +221,12 @@ const AdminCustomersSection = () => {
       ) : null}
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        <StatCard label="Visits" value={totals?.visits} hint="Browser sessions with activity" icon={<FiActivity />} loading={loading} />
-        <StatCard label="Unique visitors" value={totals?.unique_visitors} hint={totals ? `${totals.signed_in_visitors} signed in · ${totals.anonymous_visitors} anonymous` : null} icon={<FiUsers />} loading={loading} />
-        <StatCard label="Listing views" value={totals?.listing_views} icon={<FiEye />} loading={loading} />
-        <StatCard label="Contact unlocks" value={totals?.contact_unlocks} icon={<FiUnlock />} loading={loading} tone="success" />
-        <StatCard label="Phone taps" value={totals?.phone_taps} hint="Taps on the call button" icon={<FiPhone />} loading={loading} />
-        <StatCard label="Inquiries" value={totals?.inquiries} hint={totals ? `${totals.orders} orders · ${totals.searches} searches · ${totals.signups} new accounts` : null} loading={loading} tone={(totals?.inquiries ?? 0) > 0 ? 'warning' : 'neutral'} />
+        <StatCard label="Visits" value={totals?.visits} hint="Browser sessions with activity" icon={<FiActivity />} loading={loading} error={failed} />
+        <StatCard label="Unique visitors" value={totals?.unique_visitors} hint={totals ? `${totals.signed_in_visitors} signed in · ${totals.anonymous_visitors} anonymous` : null} icon={<FiUsers />} loading={loading} error={failed} />
+        <StatCard label="Listing views" value={totals?.listing_views} icon={<FiEye />} loading={loading} error={failed} />
+        <StatCard label="Contact unlocks" value={totals?.contact_unlocks} icon={<FiUnlock />} loading={loading} error={failed} tone="success" />
+        <StatCard label="Phone taps" value={totals?.phone_taps} hint="Taps on the call button" icon={<FiPhone />} loading={loading} error={failed} />
+        <StatCard label="Inquiries" value={totals?.inquiries} hint={totals ? `${totals.orders} orders · ${totals.searches} searches · ${totals.signups} new accounts` : null} icon={<FiMessageSquare />} loading={loading} error={failed} tone={(totals?.inquiries ?? 0) > 0 ? 'warning' : 'neutral'} />
       </div>
 
       <section aria-labelledby="activity-heading" className="ui-card space-y-4 p-5">
@@ -247,6 +248,8 @@ const AdminCustomersSection = () => {
         </div>
         {loading ? (
           <div className="h-40 animate-pulse rounded-[var(--radius-card)] bg-canvas" aria-hidden="true" />
+        ) : failed ? (
+          <EmptyState title="Activity could not be loaded" />
         ) : daily.length === 0 ? (
           <EmptyState title="No activity in this range" />
         ) : (

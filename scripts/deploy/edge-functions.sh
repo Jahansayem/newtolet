@@ -10,6 +10,10 @@
 #                  Customer Orders API: customer-orders (needs the customer orders migration)
 #                  Payment links: payment-links (needs 20261119090000_payment_links.sql and
 #                  the same EPS_* values as the paymently-* functions)
+#                  Order Home API for Muse: order-home (needs 20261201090000_order_home_agent_api.sql)
+#                  Listing Stats API for LifeOS: listing-stats (needs 20261207090000_listing_stats_api.sql)
+#                  Order Stats API for LifeOS: order-stats (needs 20261208090000_order_stats_api.sql;
+#                  it uses the Listing Stats keys)
 #
 # Environment (all optional once the server .env already has them):
 #   AGENT_USER_ID  value for LISTINGS_AGENT_USER_ID (from create-agent-owner.sh)
@@ -24,6 +28,12 @@
 #   ORDERS_ADMIN_KEYS  same for admin keys (admin-1 .. admin-<n> in ORDERS_ADMIN_API_KEYS);
 #                  default 1. Missing keys are generated, existing ones are never rotated.
 #                  They are written to /root/orders-api-keys.txt (chmod 600), not printed.
+#   ORDER_HOME_KEYS  number of Order Home API keys that must exist (labels muse-1 ..
+#                  muse-<n> in ORDER_HOME_API_KEYS); default 1 when order-home is deployed.
+#                  Written to the same file, never printed, never rotated.
+#   LISTING_STATS_KEYS  number of Listing Stats API keys that must exist (labels lifeos-1 ..
+#                  lifeos-<n> in LISTING_STATS_API_KEYS); default 1 when listing-stats or
+#                  order-stats is deployed. Written to the same file, never printed, never rotated.
 #   SITE_URL       value for NEXT_PUBLIC_SITE_URL inside the functions container
 #   PUBLIC_URL    value for SUPABASE_PUBLIC_URL inside the functions container (the
 #                  browser-reachable Supabase URL, e.g. https://api.newtolet.com);
@@ -46,6 +56,14 @@
 #   FB_GRAPH_VERSION, FB_APP_SECRET  optional Graph API version / appsecret_proof secret
 #                  FB_POSTER_CRON_KEY is generated on the server; a cron job in
 #                  /etc/cron.d/newtolet-facebook-post runs the worker every minute.
+#   SMS_GATE_USERNAME, SMS_GATE_PASSWORD  SMS Gate cloud login for order and payment texts
+#                  (sms-outbox); shown in the phone app under Cloud Server, see
+#                  claudedocs/SMS_GATEWAY.md. Required (from the environment or an earlier
+#                  run) when it is deployed.
+#   SMS_ENABLED    "true" sends texts; anything else is a dry run (rows stay queued)
+#   SMS_GATE_BASE_URL, SMS_GATE_DEVICE_ID  optional private-server URL / one phone's id
+#                  SMS_CRON_KEY is generated on the server; a cron job in
+#                  /etc/cron.d/newtolet-sms-outbox runs the worker every minute.
 #
 # What it does on the server (/opt/supabase):
 #   1. replaces volumes/functions/<name> and volumes/functions/_shared with the repo copy
@@ -56,6 +74,9 @@
 #   4. recreates the functions container and smoke-tests agent-listings and, when
 #      deployed, paymently-verify (unknown reference -> 404, eps-ping -> 200) and
 #      customer-orders (no key -> 401, agent key list -> 200, agent key verify -> 403)
+#      and order-home (no key -> 401, options -> 200, unknown order -> 404)
+#      and listing-stats (no key -> 401, summary -> 200, POST -> 405)
+#      and order-stats (no key -> 401, summary -> 200, monthly -> 200, POST -> 405)
 #
 # Works from Git Bash on Windows: only tar, ssh and scp are required.
 
@@ -94,8 +115,9 @@ scp "${SSH_OPTS[@]}" -q "$ARCHIVE" "$TARGET:/tmp/$ARCHIVE"
 echo "installing on the server"
 # Values are %q-quoted so passwords with shell metacharacters survive the ssh command line.
 REMOTE_ENV=()
-for key in AGENT_USER_ID AGENT_API_KEY AGENT_EXTRA_KEYS SMOKE_IMAGE_URL ORDERS_AGENT_KEYS ORDERS_ADMIN_KEYS \
-  EPS_BASE_URL EPS_MERCHANT_ID EPS_STORE_ID EPS_USERNAME EPS_PASSWORD EPS_HASH_KEY EPS_TRANSACTION_TYPE_ID   FB_PAGE_ID FB_PAGE_ACCESS_TOKEN FB_AUTOPOST_ENABLED FB_GRAPH_VERSION FB_APP_SECRET; do
+for key in AGENT_USER_ID AGENT_API_KEY AGENT_EXTRA_KEYS SMOKE_IMAGE_URL ORDERS_AGENT_KEYS ORDERS_ADMIN_KEYS ORDER_HOME_KEYS LISTING_STATS_KEYS \
+  EPS_BASE_URL EPS_MERCHANT_ID EPS_STORE_ID EPS_USERNAME EPS_PASSWORD EPS_HASH_KEY EPS_TRANSACTION_TYPE_ID   FB_PAGE_ID FB_PAGE_ACCESS_TOKEN FB_AUTOPOST_ENABLED FB_GRAPH_VERSION FB_APP_SECRET \
+  SMS_GATE_USERNAME SMS_GATE_PASSWORD SMS_GATE_BASE_URL SMS_GATE_DEVICE_ID SMS_ENABLED; do
   REMOTE_ENV+=("$(printf '%s=%q' "$key" "${!key:-}")")
 done
 REMOTE_ENV+=("$(printf 'SITE_URL_OVERRIDE=%q' "${SITE_URL:-}")" "$(printf 'PUBLIC_URL_OVERRIDE=%q' "${PUBLIC_URL:-}")")
@@ -150,6 +172,10 @@ services:
       # Customer Orders API keys as label:key,label:key. The list a key is in sets its scope.
       ORDERS_AGENT_API_KEYS: ${ORDERS_AGENT_API_KEYS:-}
       ORDERS_ADMIN_API_KEYS: ${ORDERS_ADMIN_API_KEYS:-}
+      # Order Home API keys (Muse AI agents) as label:key,label:key.
+      ORDER_HOME_API_KEYS: ${ORDER_HOME_API_KEYS:-}
+      # Listing Stats API keys (LifeOS dashboard, read-only) as label:key,label:key.
+      LISTING_STATS_API_KEYS: ${LISTING_STATS_API_KEYS:-}
       NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:-${SITE_URL}}
       # Browser-reachable Supabase URL; agent-listings builds stored image URLs from it.
       SUPABASE_PUBLIC_URL: ${SUPABASE_PUBLIC_URL:-${API_EXTERNAL_URL}}
@@ -168,6 +194,13 @@ services:
       FB_AUTOPOST_ENABLED: ${FB_AUTOPOST_ENABLED:-false}
       FB_GRAPH_VERSION: ${FB_GRAPH_VERSION:-v24.0}
       FB_APP_SECRET: ${FB_APP_SECRET:-}
+      # Order and payment texts through SMS Gate (sms-outbox). Values live in .env.
+      SMS_GATE_USERNAME: ${SMS_GATE_USERNAME:-}
+      SMS_GATE_PASSWORD: ${SMS_GATE_PASSWORD:-}
+      SMS_GATE_BASE_URL: ${SMS_GATE_BASE_URL:-}
+      SMS_GATE_DEVICE_ID: ${SMS_GATE_DEVICE_ID:-}
+      SMS_CRON_KEY: ${SMS_CRON_KEY:-}
+      SMS_ENABLED: ${SMS_ENABLED:-false}
 YAML
   echo "wrote $OVERRIDE"
 elif ! grep -q "LISTINGS_AGENT_API_KEYS:" "$OVERRIDE"; then
@@ -179,6 +212,16 @@ if ! grep -q "ORDERS_AGENT_API_KEYS:" "$OVERRIDE"; then
   # Existing override: add the two Customer Orders lines in place so other blocks survive.
   sed -i 's|^\( *\)LISTINGS_AGENT_USER_ID: .*|&\n\1ORDERS_AGENT_API_KEYS: ${ORDERS_AGENT_API_KEYS:-}\n\1ORDERS_ADMIN_API_KEYS: ${ORDERS_ADMIN_API_KEYS:-}|' "$OVERRIDE"
   echo "added ORDERS_AGENT_API_KEYS / ORDERS_ADMIN_API_KEYS to $OVERRIDE"
+fi
+if ! grep -q "ORDER_HOME_API_KEYS:" "$OVERRIDE"; then
+  # Existing override: add the Order Home line in place so other blocks survive.
+  sed -i 's|^\( *\)ORDERS_ADMIN_API_KEYS: .*|&\n\1ORDER_HOME_API_KEYS: ${ORDER_HOME_API_KEYS:-}|' "$OVERRIDE"
+  echo "added ORDER_HOME_API_KEYS to $OVERRIDE"
+fi
+if ! grep -q "LISTING_STATS_API_KEYS:" "$OVERRIDE"; then
+  # Existing override: add the Listing Stats line in place so other blocks survive.
+  sed -i 's|^\( *\)ORDER_HOME_API_KEYS: .*|&\n\1LISTING_STATS_API_KEYS: ${LISTING_STATS_API_KEYS:-}|' "$OVERRIDE"
+  echo "added LISTING_STATS_API_KEYS to $OVERRIDE"
 fi
 
 if ! grep -q "FB_PAGE_ACCESS_TOKEN:" "$OVERRIDE"; then
@@ -196,6 +239,23 @@ YAML
   sed -i "/^ *LISTINGS_AGENT_USER_ID: .*/r $FB_LINES" "$OVERRIDE"
   rm -f "$FB_LINES"
   echo "added FB_* variables to $OVERRIDE"
+fi
+
+if ! grep -q "SMS_GATE_PASSWORD:" "$OVERRIDE"; then
+  # Existing override: append the SMS lines under the functions service in place.
+  SMS_LINES="$(mktemp)"
+  cat > "$SMS_LINES" <<'YAML'
+      # Order and payment texts through SMS Gate (sms-outbox). Values live in .env.
+      SMS_GATE_USERNAME: ${SMS_GATE_USERNAME:-}
+      SMS_GATE_PASSWORD: ${SMS_GATE_PASSWORD:-}
+      SMS_GATE_BASE_URL: ${SMS_GATE_BASE_URL:-}
+      SMS_GATE_DEVICE_ID: ${SMS_GATE_DEVICE_ID:-}
+      SMS_CRON_KEY: ${SMS_CRON_KEY:-}
+      SMS_ENABLED: ${SMS_ENABLED:-false}
+YAML
+  sed -i "/^ *LISTINGS_AGENT_USER_ID: .*/r $SMS_LINES" "$OVERRIDE"
+  rm -f "$SMS_LINES"
+  echo "added SMS_* variables to $OVERRIDE"
 fi
 
 # 3. Secrets and COMPOSE_FILE in .env.
@@ -286,6 +346,17 @@ ensure_order_keys() {  # ensure_order_keys ENV_NAME LABEL_PREFIX COUNT
 }
 ensure_order_keys ORDERS_AGENT_API_KEYS agent "${ORDERS_AGENT_KEYS:-$DEPLOYING_ORDERS}"
 ensure_order_keys ORDERS_ADMIN_API_KEYS admin "${ORDERS_ADMIN_KEYS:-$DEPLOYING_ORDERS}"
+# Order Home API keys for the Muse AI agents: muse-1 .. muse-<n>.
+DEPLOYING_ORDER_HOME=0
+if printf '%s\n' "${FUNCTIONS[@]}" | grep -qx order-home; then DEPLOYING_ORDER_HOME=1; fi
+ensure_order_keys ORDER_HOME_API_KEYS muse "${ORDER_HOME_KEYS:-$DEPLOYING_ORDER_HOME}"
+# Listing Stats API keys for the LifeOS dashboard: lifeos-1 .. lifeos-<n>.
+DEPLOYING_LISTING_STATS=0
+if printf '%s\n' "${FUNCTIONS[@]}" | grep -qx listing-stats; then DEPLOYING_LISTING_STATS=1; fi
+# The Order Stats API answers to the same keys.
+DEPLOYING_ORDER_STATS=0
+if printf '%s\n' "${FUNCTIONS[@]}" | grep -qx order-stats; then DEPLOYING_ORDER_STATS=1; fi
+ensure_order_keys LISTING_STATS_API_KEYS lifeos "${LISTING_STATS_KEYS:-$(( DEPLOYING_LISTING_STATS || DEPLOYING_ORDER_STATS ))}"
 
 # One "scope label key" line per Customer Orders key, for the operator and the smoke test below.
 ORDER_KEYS_FILE=/root/orders-api-keys.txt
@@ -294,11 +365,13 @@ ORDER_KEYS_FILE=/root/orders-api-keys.txt
   {
     { get_env ORDERS_AGENT_API_KEYS || true; } | tr ',' '\n' | sed 's/:/ /' | { grep . || true; } | sed 's/^/agent /'
     { get_env ORDERS_ADMIN_API_KEYS || true; } | tr ',' '\n' | sed 's/:/ /' | { grep . || true; } | sed 's/^/admin /'
+    { get_env ORDER_HOME_API_KEYS || true; } | tr ',' '\n' | sed 's/:/ /' | { grep . || true; } | sed 's/^/order-home /'
+    { get_env LISTING_STATS_API_KEYS || true; } | tr ',' '\n' | sed 's/:/ /' | { grep . || true; } | sed 's/^/listing-stats /'
   } > "$ORDER_KEYS_FILE"
 )
 chmod 600 "$ORDER_KEYS_FILE"
 if [[ -s "$ORDER_KEYS_FILE" ]]; then
-  echo "customer orders keys on file: $(cut -d' ' -f1,2 "$ORDER_KEYS_FILE" | tr ' ' ':' | tr '\n' ' ')(read them with: cat $ORDER_KEYS_FILE)"
+  echo "order API keys on file: $(cut -d' ' -f1,2 "$ORDER_KEYS_FILE" | tr ' ' ':' | tr '\n' ' ')(read them with: cat $ORDER_KEYS_FILE)"
 fi
 
 if [[ -n "${AGENT_USER_ID:-}" ]]; then
@@ -364,6 +437,25 @@ if printf '%s\n' "${FUNCTIONS[@]}" | grep -qx facebook-page-post; then
   fi
 fi
 
+# SMS Gate: store what the caller passed, generate the cron key once.
+for key in SMS_GATE_USERNAME SMS_GATE_PASSWORD SMS_GATE_BASE_URL SMS_GATE_DEVICE_ID SMS_ENABLED; do
+  if [[ -n "${!key:-}" ]]; then set_secret "$key" "${!key}"; fi
+done
+DEPLOYING_SMS=0
+if printf '%s\n' "${FUNCTIONS[@]}" | grep -qx sms-outbox; then
+  DEPLOYING_SMS=1
+  for key in SMS_GATE_USERNAME SMS_GATE_PASSWORD; do
+    if ! grep -qE "^${key}=.+" "$ENV_FILE"; then
+      echo "$key is missing from $ENV_FILE; pass it in the environment (see header)." >&2
+      exit 1
+    fi
+  done
+  if [[ -z "$(get_env SMS_CRON_KEY)" ]]; then
+    set_secret SMS_CRON_KEY "$(openssl rand -hex 32)"
+    echo "generated SMS_CRON_KEY"
+  fi
+fi
+
 COMPOSE_FILE_VALUE="$(get_env COMPOSE_FILE)"
 if [[ -z "$COMPOSE_FILE_VALUE" ]]; then
   set_env COMPOSE_FILE "docker-compose.yml:docker-compose.override.yml"
@@ -374,6 +466,12 @@ chmod 600 "$ENV_FILE"
 
 # 4. Recreate the functions container so it picks up the new environment.
 # </dev/null everywhere: this script arrives on stdin, so children must not read it.
+# The caller's variables arrive in this shell's environment, empty when the caller did not
+# set them, and compose prefers the shell over .env. Drop them so .env is the only source;
+# otherwise the container is created with blank EPS/SMS/FB secrets.
+unset EPS_BASE_URL EPS_MERCHANT_ID EPS_STORE_ID EPS_USERNAME EPS_PASSWORD EPS_HASH_KEY EPS_TRANSACTION_TYPE_ID \
+  FB_PAGE_ID FB_PAGE_ACCESS_TOKEN FB_AUTOPOST_ENABLED FB_GRAPH_VERSION FB_APP_SECRET \
+  SMS_GATE_USERNAME SMS_GATE_PASSWORD SMS_GATE_BASE_URL SMS_GATE_DEVICE_ID SMS_ENABLED
 docker compose config --services >/dev/null </dev/null   # fails fast on a broken override
 docker compose up -d --no-deps functions </dev/null
 docker compose restart functions >/dev/null </dev/null
@@ -516,6 +614,79 @@ if [[ "$DEPLOYING_ORDERS" == "1" ]]; then
   fi
   rm -f /tmp/orders-smoke.json
 fi
+# Order Home API smoke test (only when order-home was deployed). Read-only apart from the
+# rate-limit counter: no key and a wrong key are refused, a key can read the options (which
+# also proves the migration is applied), an unknown order is a 404.
+if [[ "$DEPLOYING_ORDER_HOME" == "1" ]]; then
+  PORT="$(get_env API_GW_HTTP_PORT || true)"; PORT="${PORT:-8000}"
+  OH_BASE="http://127.0.0.1:${PORT}/functions/v1/order-home"
+  OH_KEY="$(awk '$1 == "order-home" { print $3; exit }' "$ORDER_KEYS_FILE")"
+  H_NOKEY="$(curl -s -o /dev/null -w '%{http_code}' --max-time 60 "$OH_BASE/options" </dev/null)"
+  H_WRONG="$(curl -s -o /dev/null -w '%{http_code}' --max-time 60 "$OH_BASE/options" -H "Authorization: Bearer $(openssl rand -hex 32)" </dev/null)"
+  H_OPTIONS="$(curl -s -o /tmp/order-home-smoke.json -w '%{http_code}' --max-time 60 "$OH_BASE/options" -H "Authorization: Bearer $OH_KEY" </dev/null)"
+  H_UNKNOWN="$(curl -s -o /tmp/order-home-unknown.json -w '%{http_code}' --max-time 60 "$OH_BASE/orders/00000000-0000-4000-8000-000000000000" -H "Authorization: Bearer $OH_KEY" </dev/null)"
+  echo "smoke order-home: no key -> $H_NOKEY (expect 401), wrong key -> $H_WRONG (expect 401), options -> $H_OPTIONS (expect 200), unknown order -> $H_UNKNOWN (expect 404)"
+  if [[ "$H_NOKEY" != "401" || "$H_WRONG" != "401" || "$H_OPTIONS" != "200" || "$H_UNKNOWN" != "404" ]]; then
+    head -c 600 /tmp/order-home-smoke.json; echo
+    head -c 600 /tmp/order-home-unknown.json; echo
+    echo "If a call returned 500, apply supabase/migrations/20261201090000_order_home_agent_api.sql first."
+    echo "--- recent functions logs ---"
+    docker logs supabase-edge-functions --tail 40 2>&1 </dev/null | tail -40
+    rm -f /tmp/order-home-smoke.json /tmp/order-home-unknown.json
+    exit 1
+  fi
+  rm -f /tmp/order-home-smoke.json /tmp/order-home-unknown.json
+fi
+# Listing Stats API smoke test (only when listing-stats was deployed). Read-only apart from
+# the rate-limit counter: no key and a wrong key are refused, a key can read the summary and
+# two days (which also proves the migration is applied), and a POST is refused.
+if [[ "$DEPLOYING_LISTING_STATS" == "1" ]]; then
+  PORT="$(get_env API_GW_HTTP_PORT || true)"; PORT="${PORT:-8000}"
+  LS_BASE="http://127.0.0.1:${PORT}/functions/v1/listing-stats"
+  LS_KEY="$(awk '$1 == "listing-stats" { print $3; exit }' "$ORDER_KEYS_FILE")"
+  L_NOKEY="$(curl -s -o /dev/null -w '%{http_code}' --max-time 60 "$LS_BASE/summary" </dev/null)"
+  L_WRONG="$(curl -s -o /dev/null -w '%{http_code}' --max-time 60 "$LS_BASE/summary" -H "Authorization: Bearer $(openssl rand -hex 32)" </dev/null)"
+  L_SUMMARY="$(curl -s -o /tmp/listing-stats-smoke.json -w '%{http_code}' --max-time 60 "$LS_BASE/summary" -H "Authorization: Bearer $LS_KEY" </dev/null)"
+  L_DAILY="$(curl -s -o /tmp/listing-stats-daily.json -w '%{http_code}' --max-time 60 "$LS_BASE/daily?days=2" -H "Authorization: Bearer $LS_KEY" </dev/null)"
+  L_POST="$(curl -s -o /dev/null -w '%{http_code}' --max-time 60 -X POST "$LS_BASE/summary" -H "Authorization: Bearer $LS_KEY" </dev/null)"
+  echo "smoke listing-stats: no key -> $L_NOKEY (expect 401), wrong key -> $L_WRONG (expect 401), summary -> $L_SUMMARY (expect 200), daily -> $L_DAILY (expect 200), POST -> $L_POST (expect 405)"
+  if [[ "$L_NOKEY" != "401" || "$L_WRONG" != "401" || "$L_SUMMARY" != "200" || "$L_DAILY" != "200" || "$L_POST" != "405" ]]; then
+    head -c 600 /tmp/listing-stats-smoke.json; echo
+    head -c 600 /tmp/listing-stats-daily.json; echo
+    echo "If a call returned 500, apply supabase/migrations/20261207090000_listing_stats_api.sql first."
+    echo "--- recent functions logs ---"
+    docker logs supabase-edge-functions --tail 40 2>&1 </dev/null | tail -40
+    rm -f /tmp/listing-stats-smoke.json /tmp/listing-stats-daily.json
+    exit 1
+  fi
+  echo "smoke listing-stats: totals $(python3 -c 'import json,sys; print(json.dumps(json.load(open(sys.argv[1]))["data"]["totals"]))' /tmp/listing-stats-smoke.json 2>/dev/null </dev/null || true)"
+  rm -f /tmp/listing-stats-smoke.json /tmp/listing-stats-daily.json
+fi
+# Order Stats API smoke test (only when order-stats was deployed). Read-only apart from the
+# rate-limit counter: no key and a wrong key are refused, a key can read the summary and the
+# monthly report (which also proves the migration is applied), and a POST is refused.
+if [[ "$DEPLOYING_ORDER_STATS" == "1" ]]; then
+  PORT="$(get_env API_GW_HTTP_PORT || true)"; PORT="${PORT:-8000}"
+  OS_BASE="http://127.0.0.1:${PORT}/functions/v1/order-stats"
+  OS_KEY="$(awk '$1 == "listing-stats" { print $3; exit }' "$ORDER_KEYS_FILE")"
+  S_NOKEY="$(curl -s -o /dev/null -w '%{http_code}' --max-time 60 "$OS_BASE/summary" </dev/null)"
+  S_WRONG="$(curl -s -o /dev/null -w '%{http_code}' --max-time 60 "$OS_BASE/summary" -H "Authorization: Bearer $(openssl rand -hex 32)" </dev/null)"
+  S_SUMMARY="$(curl -s -o /tmp/order-stats-smoke.json -w '%{http_code}' --max-time 60 "$OS_BASE/summary" -H "Authorization: Bearer $OS_KEY" </dev/null)"
+  S_MONTHLY="$(curl -s -o /tmp/order-stats-monthly.json -w '%{http_code}' --max-time 60 "$OS_BASE/monthly?months=2" -H "Authorization: Bearer $OS_KEY" </dev/null)"
+  S_POST="$(curl -s -o /dev/null -w '%{http_code}' --max-time 60 -X POST "$OS_BASE/summary" -H "Authorization: Bearer $OS_KEY" </dev/null)"
+  echo "smoke order-stats: no key -> $S_NOKEY (expect 401), wrong key -> $S_WRONG (expect 401), summary -> $S_SUMMARY (expect 200), monthly -> $S_MONTHLY (expect 200), POST -> $S_POST (expect 405)"
+  if [[ "$S_NOKEY" != "401" || "$S_WRONG" != "401" || "$S_SUMMARY" != "200" || "$S_MONTHLY" != "200" || "$S_POST" != "405" ]]; then
+    head -c 600 /tmp/order-stats-smoke.json; echo
+    head -c 600 /tmp/order-stats-monthly.json; echo
+    echo "If a call returned 500, apply supabase/migrations/20261208090000_order_stats_api.sql first."
+    echo "--- recent functions logs ---"
+    docker logs supabase-edge-functions --tail 40 2>&1 </dev/null | tail -40
+    rm -f /tmp/order-stats-smoke.json /tmp/order-stats-monthly.json
+    exit 1
+  fi
+  echo "smoke order-stats: totals $(python3 -c 'import json,sys; print(json.dumps(json.load(open(sys.argv[1]))["data"]["totals"]))' /tmp/order-stats-smoke.json 2>/dev/null </dev/null || true)"
+  rm -f /tmp/order-stats-smoke.json /tmp/order-stats-monthly.json
+fi
 # Facebook Page auto-post: cron runner (reads the key from .env at run time, so the key
 # never sits in the crontab) plus a smoke test of the auth gate and the Page token.
 if [[ "$DEPLOYING_FACEBOOK" == "1" ]]; then
@@ -544,6 +715,39 @@ RUNNER_SH
     echo "--- recent functions logs ---"
     docker logs supabase-edge-functions --tail 40 2>&1 </dev/null | tail -40
     exit 1
+  fi
+fi
+# SMS outbox: cron runner (reads the key from .env at run time) plus a smoke test of the
+# auth gate and the SMS Gate login. Health also reports whether a phone is linked.
+if [[ "$DEPLOYING_SMS" == "1" ]]; then
+  PORT="$(get_env API_GW_HTTP_PORT || true)"; PORT="${PORT:-8000}"
+  RUNNER=/usr/local/bin/newtolet-sms-outbox
+  cat > "$RUNNER" <<RUNNER_SH
+#!/usr/bin/env bash
+# Runs the sms-outbox worker once. Installed by scripts/deploy/edge-functions.sh.
+KEY="\$(grep -E '^SMS_CRON_KEY=' $ENV_FILE | head -1 | cut -d= -f2- | tr -d "'\"")"
+exec curl -s -o /dev/null -w '%{http_code}\n' --max-time 55 -X POST \
+  "http://127.0.0.1:${PORT}/functions/v1/sms-outbox" -H "Authorization: Bearer \$KEY"
+RUNNER_SH
+  chmod 700 "$RUNNER"
+  printf '%s\n' "# NewTolet: send queued order and payment texts through SMS Gate" \
+    "* * * * * root $RUNNER >> /var/log/newtolet-sms-outbox.log 2>&1" > /etc/cron.d/newtolet-sms-outbox
+  chmod 644 /etc/cron.d/newtolet-sms-outbox
+  echo "installed cron: /etc/cron.d/newtolet-sms-outbox (log /var/log/newtolet-sms-outbox.log)"
+
+  SMS_URL="http://127.0.0.1:${PORT}/functions/v1/sms-outbox"
+  SMS_KEY="$(get_env SMS_CRON_KEY | tr -d "'\"")"
+  S_NOKEY="$(curl -s -o /dev/null -w '%{http_code}' --max-time 60 -X POST "$SMS_URL" </dev/null)"
+  S_HEALTH="$(curl -s -o /tmp/sms-health.json -w '%{http_code}' --max-time 60 "$SMS_URL?action=health" -H "Authorization: Bearer $SMS_KEY" </dev/null)"
+  echo "smoke sms: no key -> $S_NOKEY (expect 401), health -> $S_HEALTH (expect 200; 502 = login ok but no phone linked, or wrong login): $(head -c 400 /tmp/sms-health.json)"
+  rm -f /tmp/sms-health.json
+  if [[ "$S_NOKEY" != "401" || ( "$S_HEALTH" != "200" && "$S_HEALTH" != "502" ) ]]; then
+    echo "--- recent functions logs ---"
+    docker logs supabase-edge-functions --tail 40 2>&1 </dev/null | tail -40
+    exit 1
+  fi
+  if [[ "$S_HEALTH" == "502" ]]; then
+    echo "WARNING: sms-outbox is deployed but SMS Gate is not ready; see the health output above."
   fi
 fi
 echo "deployed: ${FUNCTIONS[*]}"

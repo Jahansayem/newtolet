@@ -1,18 +1,19 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { buildDashboardHref } from '../../lib/routePaths';
+import { buildPageHref } from '../../lib/routePaths';
 import { useLanguage } from '../../i18n/useLanguage';
 
 const CONTENT_CARDS = [
     {
         key: 'refer',
         learnMoreUrl: '/article/#refer-and-earn',
-        earnNowUrl: buildDashboardHref('referrals'),
+        // Earning now happens through the field agent portal (prd-field-agents.md, section 9).
+        earnNowUrl: buildPageHref('agent'),
     },
     {
         key: 'finding',
         learnMoreUrl: '/article/#earn-by-finding-homes',
-        earnNowUrl: buildDashboardHref('job-feed'),
+        earnNowUrl: buildPageHref('agent'),
     },
 ];
 

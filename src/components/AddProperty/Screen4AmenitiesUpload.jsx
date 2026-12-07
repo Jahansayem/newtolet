@@ -79,21 +79,21 @@ const Screen4AmenitiesUpload = () => {
           {amenitiesList.map((amenity) => (
             <label
               key={amenity}
-              className='flex items-center p-2.5 md:p-3 border-2 border-gray-300 rounded-lg cursor-pointer hover:border-blue-400 hover:bg-blue-50 transition-all'
+              className='flex items-center p-2.5 md:p-3 border-2 border-gray-300 rounded-lg cursor-pointer hover:border-primary-400 hover:bg-primary-50 transition-all'
             >
               <input
                 type='checkbox'
                 checked={formData.amenities.includes(amenity)}
                 onChange={() => handleAmenityToggle(amenity)}
-                className='w-4 h-4 md:w-5 md:h-5 text-blue-600 rounded cursor-pointer'
+                className='w-4 h-4 md:w-5 md:h-5 text-primary-600 rounded cursor-pointer'
               />
               <span className='ml-2 font-medium text-xs md:text-sm text-gray-800'>{tv('amenities', amenity)}</span>
             </label>
           ))}
         </div>
         {formData.amenities.length > 0 && (
-          <div className='mt-2 md:mt-3 p-2.5 md:p-3 bg-blue-50 rounded-lg'>
-            <p className='text-xs md:text-sm text-blue-800'>
+          <div className='mt-2 md:mt-3 p-2.5 md:p-3 bg-primary-50 rounded-lg'>
+            <p className='text-xs md:text-sm text-primary-800'>
               <strong>{t('addProperty.amenities.selected')}</strong> {formData.amenities.map((a) => tv('amenities', a)).join(', ')}
             </p>
           </div>
@@ -118,7 +118,7 @@ const Screen4AmenitiesUpload = () => {
               className={`w-full px-3 md:px-4 py-2 text-sm md:text-base border-2 rounded-lg focus:outline-none transition-all ${
                 errors.available_from
                   ? 'border-red-500 focus:ring-2 focus:ring-red-500'
-                  : 'border-gray-300 focus:ring-2 focus:ring-blue-500'
+                  : 'border-gray-300 focus:ring-2 focus:ring-primary-500'
               }`}
             />
             {errors.available_from && (
@@ -140,7 +140,7 @@ const Screen4AmenitiesUpload = () => {
               className={`w-full px-3 md:px-4 py-2 text-sm md:text-base border-2 rounded-lg focus:outline-none transition-all ${
                 errors.deadline
                   ? 'border-red-500 focus:ring-2 focus:ring-red-500'
-                  : 'border-gray-300 focus:ring-2 focus:ring-blue-500'
+                  : 'border-gray-300 focus:ring-2 focus:ring-primary-500'
               }`}
             />
             {errors.deadline && (
@@ -180,7 +180,7 @@ const Screen4AmenitiesUpload = () => {
       </div>
 
       {/* Summary */}
-      <div className='bg-gradient-to-r from-blue-50 to-primary-50 border border-blue-200 rounded-lg p-4 md:p-6 space-y-2 md:space-y-3'>
+      <div className='bg-gradient-to-r from-primary-50 to-primary-50 border border-primary-200 rounded-lg p-4 md:p-6 space-y-2 md:space-y-3'>
         <h4 className='font-bold text-gray-800 text-base md:text-lg'>{t('addProperty.summary.title')}</h4>
 
         <div className='space-y-1.5 md:space-y-2 text-xs md:text-sm text-gray-700'>

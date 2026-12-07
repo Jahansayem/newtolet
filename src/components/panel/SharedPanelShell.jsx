@@ -57,7 +57,26 @@ const groupPanelItems = (items = [], sectionOrder = null) => {
   return { primary, sections: entries }
 }
 
-const NavButton = ({ item, activeKey, onNavigate }) => {
+// 'light' is the incumbent white rail; 'chrome' is the cover's navy strip (admin panel).
+const NAV_TONE = {
+  light: {
+    active: 'bg-brand text-white shadow-sm',
+    idle: 'text-muted hover:bg-brand-soft hover:text-ink',
+    activeIcon: '',
+    badge: 'ui-badge-warning',
+    activeBadge: 'bg-white/20 text-white',
+  },
+  chrome: {
+    active: 'bg-teal-deep text-white shadow-sm',
+    idle: 'ui-chrome-text hover:bg-white/[0.07] hover:text-white',
+    activeIcon: 'text-gold-300',
+    badge: 'bg-gold-400 text-primary-800',
+    activeBadge: 'bg-gold-300 text-primary-800',
+  },
+}
+
+const NavButton = ({ item, activeKey, onNavigate, tone = 'light' }) => {
+  const t = NAV_TONE[tone] || NAV_TONE.light
   const Icon = item.icon
   const isActive = item.key === activeKey
   const showBadge = typeof item.badge === 'number' && item.badge > 0
@@ -68,14 +87,14 @@ const NavButton = ({ item, activeKey, onNavigate }) => {
       onClick={onNavigate}
       aria-current={isActive ? 'page' : undefined}
       className={`flex min-h-11 items-center gap-3 rounded-xl px-4 py-2.5 text-sm font-medium transition ${
-        isActive ? 'bg-brand text-white shadow-sm' : 'text-muted hover:bg-brand-soft hover:text-ink'
+        isActive ? t.active : t.idle
       }`}
     >
-      {Icon ? <Icon className="shrink-0 text-[1.1rem]" aria-hidden="true" /> : null}
+      {Icon ? <Icon className={`shrink-0 text-[1.1rem] ${isActive ? t.activeIcon : ''}`} aria-hidden="true" /> : null}
       <span className="min-w-0 flex-1 truncate">{item.label}</span>
       {showBadge ? (
         <span
-          className={`ui-badge ml-auto tabular-nums ${isActive ? 'bg-white/20 text-white' : 'ui-badge-warning'}`}
+          className={`ui-badge ml-auto tabular-nums ${isActive ? t.activeBadge : t.badge}`}
           aria-label={item.badgeLabel || `${item.badge} pending`}
         >
           {item.badge > 99 ? '99+' : item.badge}
@@ -115,42 +134,49 @@ const SidebarContent = ({
   onLogout,
   footer = null,
   labels = DEFAULT_LABELS,
+  tone = 'light',
+  panelLabel = null,
 }) => {
   const groups = useMemo(() => groupPanelItems(items, sectionOrder), [items, sectionOrder])
+  const chrome = tone === 'chrome'
+  const rule = chrome ? 'border-white/10' : 'border-line'
 
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-      <div className="border-b border-line px-6 py-5">{brand}</div>
+    <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-color:rgba(255,255,255,0.2)_transparent]">
+      <div className={`border-b ${rule} px-6 py-5`}>
+        {brand}
+        {chrome && panelLabel ? <p className="ui-chrome-muted mt-2 text-caption font-medium">{panelLabel}</p> : null}
+      </div>
 
       <nav className="px-4 py-5" aria-label={labels.navigation}>
         <div className="space-y-1.5">
           {groups.primary.map((item) => (
-            <NavButton key={item.key} item={item} activeKey={activeKey} onNavigate={onNavigate} />
+            <NavButton key={item.key} item={item} activeKey={activeKey} onNavigate={onNavigate} tone={tone} />
           ))}
         </div>
 
         {groups.sections.map(([section, sectionItems]) => (
           <div key={section} className="mt-6 space-y-1.5">
-            <p className="px-4 text-[11px] font-semibold uppercase tracking-[0.18em] text-subtle">{section}</p>
+            <p className={`px-4 text-caption font-semibold ${chrome ? 'ui-chrome-muted' : 'text-subtle'}`}>{section}</p>
             <div className="space-y-1.5">
               {sectionItems.map((item) => (
-                <NavButton key={item.key} item={item} activeKey={activeKey} onNavigate={onNavigate} />
+                <NavButton key={item.key} item={item} activeKey={activeKey} onNavigate={onNavigate} tone={tone} />
               ))}
             </div>
           </div>
         ))}
       </nav>
 
-      <div className="border-t border-line p-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
+      <div className={`border-t ${rule} p-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))]`}>
         {footer || (
-          <div className="rounded-[var(--radius-card)] border border-line bg-canvas p-4">
-            <p className="truncate text-sm font-semibold text-ink">{userName || labels.accountUser}</p>
-            <p className="mt-1 truncate text-xs text-muted">{userDetail || labels.noPhone}</p>
-            {roleLabel ? <p className="mt-2 text-xs font-medium text-brand">{roleLabel}</p> : null}
+          <div className={chrome ? 'rounded-[var(--radius-card)] bg-white/[0.06] p-4' : 'rounded-[var(--radius-card)] border border-line bg-canvas p-4'}>
+            <p className={`truncate text-sm font-semibold ${chrome ? 'text-white' : 'text-ink'}`}>{userName || labels.accountUser}</p>
+            <p className={`mt-1 truncate text-xs ${chrome ? 'ui-chrome-text' : 'text-muted'}`}>{userDetail || labels.noPhone}</p>
+            {roleLabel ? <p className={`mt-2 text-xs font-medium ${chrome ? 'text-gold-300' : 'text-brand'}`}>{roleLabel}</p> : null}
             <button
               type="button"
               onClick={onLogout}
-              className="ui-btn ui-btn-sm mt-4 w-full bg-ink text-white hover:bg-ink/90"
+              className={chrome ? 'ui-btn ui-btn-sm ui-btn-on-band mt-4 w-full' : 'ui-btn ui-btn-sm mt-4 w-full bg-ink text-white hover:bg-ink/90'}
             >
               <FiLogOut aria-hidden="true" />
               {labels.logOut}
@@ -195,6 +221,8 @@ const SharedPanelShell = ({
   sectionOrder = null,
   mainId = 'panel-main',
   contentClassName = 'px-4 py-6 sm:px-6 lg:px-8',
+  sidebarTone = 'light',
+  logoOnDarkSrc = '/logo-on-dark.png',
 }) => {
   const { user, handleLogout } = useAuth()
   const [sidebarOpen, setSidebarOpen] = useState(false)
@@ -271,13 +299,15 @@ const SharedPanelShell = ({
     }
   }, [])
 
+  const chrome = sidebarTone === 'chrome'
+  const sidebarLogoSrc = chrome ? logoOnDarkSrc : logoSrc
   const brandNode = brand || (
     logoHref ? (
       <Link to={logoHref} onClick={() => setSidebarOpen(false)} className="inline-flex">
-        <BrandImage src={logoSrc} fallbackSrc={logoFallbackSrc} alt={logoAlt} />
+        <BrandImage src={sidebarLogoSrc} fallbackSrc={logoFallbackSrc} alt={logoAlt} />
       </Link>
     ) : (
-      <BrandImage src={logoSrc} fallbackSrc={logoFallbackSrc} alt={logoAlt} />
+      <BrandImage src={sidebarLogoSrc} fallbackSrc={logoFallbackSrc} alt={logoAlt} />
     )
   )
 
@@ -296,6 +326,8 @@ const SharedPanelShell = ({
     onLogout: handleLogout,
     footer,
     labels: resolvedLabels,
+    tone: sidebarTone,
+    panelLabel,
   }
 
   return (
@@ -307,7 +339,7 @@ const SharedPanelShell = ({
         <div className="mx-auto flex min-h-screen max-w-[1720px]">
           <aside
             aria-label={resolvedLabels.navigation}
-            className={`sticky ${asideTopClassName} w-[272px] shrink-0 flex-col overflow-hidden border-r border-line bg-surface xl:w-[300px] ${bp.aside}`}
+            className={`sticky ${asideTopClassName} w-[272px] shrink-0 flex-col overflow-hidden xl:w-[300px] ${chrome ? 'ui-chrome' : 'border-r border-line bg-surface'} ${bp.aside}`}
           >
             <SidebarContent {...sidebarProps} />
           </aside>
@@ -326,7 +358,7 @@ const SharedPanelShell = ({
               aria-label={resolvedLabels.navigation}
               inert={!sidebarOpen}
               onKeyDown={handleDrawerKeyDown}
-              className={`absolute inset-y-0 left-0 flex w-[300px] max-w-[88vw] flex-col overflow-hidden bg-surface shadow-overlay transition-transform duration-300 ${
+              className={`absolute inset-y-0 left-0 flex w-[300px] max-w-[88vw] flex-col overflow-hidden shadow-overlay transition-transform duration-300 ${chrome ? 'ui-chrome' : 'bg-surface'} ${
                 sidebarOpen ? 'translate-x-0' : '-translate-x-full'
               }`}
             >
@@ -336,7 +368,7 @@ const SharedPanelShell = ({
                   type="button"
                   onClick={() => setSidebarOpen(false)}
                   aria-label={resolvedLabels.closeMenu}
-                  className="ui-btn ui-btn-secondary ui-btn-icon"
+                  className={`ui-btn ui-btn-icon ${chrome ? 'ui-btn-on-band' : 'ui-btn-secondary'}`}
                 >
                   <FiX aria-hidden="true" />
                 </button>
@@ -346,7 +378,8 @@ const SharedPanelShell = ({
           </div>
 
           <main id={mainId} tabIndex={-1} className="min-w-0 flex-1 outline-none">
-            <header className={`sticky ${stickyTopClassName} z-40 border-b border-line bg-surface/95 backdrop-blur`}>
+            {/* Pinned from sm up only: on a phone a pinned title block would cover a third of the screen. */}
+            <header className={`max-sm:static sticky ${stickyTopClassName} z-40 border-b border-line bg-surface/95 backdrop-blur`}>
               <div className={`flex flex-col gap-4 px-4 py-4 sm:px-6 ${bp.header}`}>
                 <div className="flex min-w-0 items-start gap-3">
                   <button
@@ -361,9 +394,9 @@ const SharedPanelShell = ({
                     <FiMenu aria-hidden="true" />
                   </button>
                   <div className="min-w-0">
-                    {panelLabel ? <p className="ui-eyebrow">{panelLabel}</p> : null}
-                    <h1 className="text-balance break-words text-2xl font-bold tracking-tight text-ink sm:text-[2rem]">{resolvedTitle}</h1>
-                    {resolvedDescription ? <p className="mt-1 text-sm text-muted">{resolvedDescription}</p> : null}
+                    {panelLabel && !chrome ? <p className="sr-only">{panelLabel}</p> : null}
+                    <h1 className="text-balance break-words text-2xl font-bold tracking-tight text-ink">{resolvedTitle}</h1>
+                    {resolvedDescription ? <p className="mt-1 hidden text-sm text-muted sm:block">{resolvedDescription}</p> : null}
                   </div>
                 </div>
 
@@ -381,7 +414,7 @@ const SharedPanelShell = ({
                       />
                     </label>
                   ) : null}
-                  {resolvedActions ? <div className="flex flex-wrap items-center gap-2 [&>*]:w-full sm:[&>*]:w-auto">{resolvedActions}</div> : null}
+                  {resolvedActions ? <div className="flex flex-wrap items-center gap-2">{resolvedActions}</div> : null}
                   {userName ? (
                     <div className="hidden items-center gap-3 rounded-[var(--radius-card)] border border-line bg-canvas px-4 py-2.5 sm:flex">
                       <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-soft text-sm font-semibold text-brand" aria-hidden="true">

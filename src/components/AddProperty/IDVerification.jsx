@@ -110,8 +110,8 @@ const IDVerification = ({
               onClick={() => onIdTypeChange(type)}
               className={`p-3 rounded-lg border-2 font-medium text-center transition-all ${
                 idType === type
-                  ? 'border-blue-500 bg-blue-50 text-blue-700'
-                  : 'border-gray-300 bg-white text-gray-700 hover:border-blue-300'
+                  ? 'border-primary-500 bg-primary-50 text-primary-700'
+                  : 'border-gray-300 bg-white text-gray-700 hover:border-primary-300'
               }`}
             >
               {type === 'Passport' && '📕'}
@@ -136,17 +136,17 @@ const IDVerification = ({
               onDragOver={(e) => {
                 e.preventDefault()
                 e.currentTarget.classList.add(
-                  'bg-blue-50',
-                  'border-blue-500'
+                  'bg-primary-50',
+                  'border-primary-500'
                 )
               }}
               onDragLeave={(e) => {
                 e.currentTarget.classList.remove(
-                  'bg-blue-50',
-                  'border-blue-500'
+                  'bg-primary-50',
+                  'border-primary-500'
                 )
               }}
-              className='border-2 border-dashed border-gray-300 rounded-lg p-4 text-center cursor-pointer hover:border-blue-400 hover:bg-blue-50 transition-all'
+              className='border-2 border-dashed border-gray-300 rounded-lg p-4 text-center cursor-pointer hover:border-primary-400 hover:bg-primary-50 transition-all'
             >
               <input
                 type='file'
@@ -197,17 +197,17 @@ const IDVerification = ({
               onDragOver={(e) => {
                 e.preventDefault()
                 e.currentTarget.classList.add(
-                  'bg-blue-50',
-                  'border-blue-500'
+                  'bg-primary-50',
+                  'border-primary-500'
                 )
               }}
               onDragLeave={(e) => {
                 e.currentTarget.classList.remove(
-                  'bg-blue-50',
-                  'border-blue-500'
+                  'bg-primary-50',
+                  'border-primary-500'
                 )
               }}
-              className='border-2 border-dashed border-gray-300 rounded-lg p-4 text-center cursor-pointer hover:border-blue-400 hover:bg-blue-50 transition-all'
+              className='border-2 border-dashed border-gray-300 rounded-lg p-4 text-center cursor-pointer hover:border-primary-400 hover:bg-primary-50 transition-all'
             >
               <input
                 type='file'

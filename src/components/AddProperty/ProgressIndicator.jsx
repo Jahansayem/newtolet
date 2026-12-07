@@ -23,7 +23,7 @@ const ProgressIndicator = () => {
               <div
                 className={`w-8 h-8 md:w-10 md:h-10 rounded-full flex items-center justify-center text-sm md:text-base font-semibold transition-all ${
                   step.number === currentStep
-                    ? 'bg-blue-500 text-white md:scale-125'
+                    ? 'bg-primary-500 text-white md:scale-125'
                     : step.number < currentStep
                     ? 'bg-green-500 text-white'
                     : 'bg-gray-200 text-gray-600'

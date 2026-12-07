@@ -92,7 +92,7 @@ const WithdrawalsPanel = () => {
             })}
           </p>
 
-          <div className="mt-5 rounded-xl border border-blue-100 bg-blue-50 p-4">
+          <div className="mt-5 rounded-xl border border-primary-100 bg-primary-50 p-4">
             <p className="text-sm text-gray-500">{t('dashboard.withdrawals.balanceLabel')}</p>
             <p className="mt-1 text-3xl font-bold text-gray-900">
               {formatCurrency(withdrawableBalance)}
@@ -204,7 +204,7 @@ const WithdrawalsPanel = () => {
                           request.status === 'paid'
                             ? 'bg-green-100 text-green-700'
                             : request.status === 'approved'
-                              ? 'bg-blue-100 text-blue-700'
+                              ? 'bg-primary-100 text-primary-700'
                               : request.status === 'rejected'
                                 ? 'bg-red-100 text-red-700'
                                 : 'bg-yellow-100 text-yellow-700'

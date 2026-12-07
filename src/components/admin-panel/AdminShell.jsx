@@ -24,6 +24,7 @@ const AdminShell = ({ activeKey, items, title, description = null, userMeta = nu
     headerActions={headerActions}
     search={search}
     sidebarBreakpoint="lg"
+    sidebarTone="chrome"
     panelLabel="NewTolet Admin"
     logoHref="/"
     userMeta={userMeta}

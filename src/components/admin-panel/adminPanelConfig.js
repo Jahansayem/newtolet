@@ -2,6 +2,7 @@ import {
   FiBarChart2,
   FiClipboard,
   FiCreditCard,
+  FiDollarSign,
   FiFileText,
   FiFlag,
   FiGrid,
@@ -10,20 +11,24 @@ import {
   FiImage,
   FiLink,
   FiMail,
+  FiMapPin,
   FiMessageSquare,
   FiPackage,
   FiRotateCcw,
   FiSearch,
+  FiSend,
   FiSettings,
   FiShare2,
   FiTag,
   FiUsers,
   FiUserCheck,
+  FiBriefcase,
 } from 'react-icons/fi'
 import { buildPageHref } from '../../lib/routePaths'
 import { PERMISSIONS } from '../../lib/adminPermissions'
 
-export const ADMIN_SECTION_ORDER = ['Overview', 'Moderation', 'Operations', 'Finance', 'Platform', 'Insights']
+// 'Legacy' holds what is kept only to finish old business; it sits last on purpose.
+export const ADMIN_SECTION_ORDER = ['Overview', 'Moderation', 'Operations', 'Agents', 'Finance', 'Platform', 'Insights', 'Legacy']
 
 const tabHref = (tab) => buildPageHref('admin', { tab })
 
@@ -134,13 +139,52 @@ export const ADMIN_NAV_ITEMS = [
     description: 'What visitors searched for.',
   },
   {
+    // Human field agents (prd-field-agents.md), not the Muse AI agents of the order-home API.
+    key: 'field-agents',
+    label: 'Field agents',
+    section: 'Agents',
+    icon: FiBriefcase,
+    permission: PERMISSIONS.AGENTS_VIEW,
+    badgeKey: 'agentApplications',
+    description: 'Review agent KYC applications; suspend, ban, strike and freeze balances.',
+  },
+  {
+    key: 'agent-listings',
+    label: 'Agent listings',
+    section: 'Agents',
+    icon: FiMapPin,
+    permission: PERMISSIONS.AGENTS_VIEW,
+    badgeKey: 'agentListings',
+    description: 'Listings submitted by field agents: approve, reject or mark fake.',
+  },
+  {
+    key: 'agent-leads',
+    label: 'Agent leads',
+    section: 'Agents',
+    icon: FiSend,
+    // Leads show customer names and phones: the same permission as Customer Orders.
+    permission: PERMISSIONS.ORDERS_MANAGE,
+    badgeKey: 'agentLeadsToPlace',
+    description: 'Paid house-search orders offered to field agents: place, assign, release and complete.',
+  },
+  {
+    key: 'agent-payouts',
+    label: 'Agent payouts',
+    section: 'Agents',
+    icon: FiDollarSign,
+    permission: PERMISSIONS.AGENTS_VIEW,
+    badgeKey: 'agentPayouts',
+    description: 'Agent withdrawals and the weekly batch: send by bKash or Nagad, then record the TrxID.',
+  },
+  {
+    // Credit top-ups only. Payments for customer orders are verified inside Customer Orders.
     key: 'payments',
-    label: 'Payments',
+    label: 'Top-ups',
     section: 'Finance',
     icon: FiCreditCard,
     permission: PERMISSIONS.PAYMENTS_VIEW,
     badgeKey: 'awaitingPayments',
-    description: 'Credit purchases awaiting approval.',
+    description: 'Credit top-ups waiting for approval. Customer order payments are under Customer Orders.',
   },
   {
     key: 'payment-links',
@@ -168,20 +212,12 @@ export const ADMIN_NAV_ITEMS = [
     description: 'Packages, unlock costs and manual adjustments.',
   },
   {
-    key: 'referrals',
-    label: 'Referrals & withdrawals',
-    section: 'Finance',
-    icon: FiShare2,
-    permission: PERMISSIONS.PAYMENTS_VIEW,
-    description: 'Referral settings and payout requests.',
-  },
-  {
     key: 'content',
     label: 'Content',
     section: 'Platform',
     icon: FiImage,
     permission: PERMISSIONS.CONTENT_MANAGE,
-    description: 'Homepage cover photos and public content.',
+    description: 'Homepage cover photos, promo popup and public content.',
   },
   {
     key: 'settings',
@@ -198,6 +234,14 @@ export const ADMIN_NAV_ITEMS = [
     icon: FiFileText,
     permission: PERMISSIONS.AUDIT_VIEW,
     description: 'Who changed what, and why.',
+  },
+  {
+    key: 'referrals',
+    label: 'Old Earn Money',
+    section: 'Legacy',
+    icon: FiShare2,
+    permission: PERMISSIONS.PAYMENTS_VIEW,
+    description: 'The earlier referral program: its settings and withdrawal requests. Field agent payouts are under Agents.',
   },
 ].map((item) => ({ ...item, href: tabHref(item.key) }))
 

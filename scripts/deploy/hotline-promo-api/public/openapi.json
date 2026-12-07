@@ -1,0 +1,153 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "NewTolet Promo Call API",
+    "version": "1.0.0",
+    "description": "Queues promotional phone calls from the NewTolet phone system to Bangladesh mobile numbers. The customer hears a recorded message and can press 1 to talk to NewTolet or 9 to stop future calls. Calls go out 10:00-20:00 Asia/Dhaka."
+  },
+  "servers": [{ "url": "https://hotline.newtolet.com/promo-api" }],
+  "security": [{ "bearer": [] }],
+  "components": {
+    "securitySchemes": {
+      "bearer": { "type": "http", "scheme": "bearer" }
+    },
+    "schemas": {
+      "Call": {
+        "type": "object",
+        "properties": {
+          "call_id": { "type": "string" },
+          "phone": { "type": "string" },
+          "message": { "type": "string" },
+          "ref": { "type": "string", "nullable": true },
+          "status": { "type": "string", "enum": ["queued", "dialing", "answered", "no_answer", "busy", "failed", "skipped"] },
+          "result": { "type": "string", "nullable": true, "enum": ["answered", "played", "pressed_1", "opt_out", null], "description": "Set when status is answered. answered = hung up during the message; played = heard it all; pressed_1 = transferred to the hotline; opt_out = pressed 9." },
+          "attempts": { "type": "integer" },
+          "hangup_cause": { "type": "string", "nullable": true },
+          "created_at": { "type": "string", "format": "date-time" },
+          "next_attempt_at": { "type": "string", "format": "date-time", "nullable": true },
+          "started_at": { "type": "string", "format": "date-time", "nullable": true },
+          "ended_at": { "type": "string", "format": "date-time", "nullable": true }
+        }
+      },
+      "PhoneList": {
+        "type": "object",
+        "description": "Send either phone or phones.",
+        "properties": {
+          "phone": { "type": "string", "description": "Bangladesh mobile number, e.g. 01712345678 or +8801712345678" },
+          "phones": { "type": "array", "maxItems": 100, "items": { "type": "string" } }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "properties": { "error": { "type": "string" } }
+      }
+    }
+  },
+  "paths": {
+    "/health": {
+      "get": {
+        "operationId": "getHealth",
+        "summary": "Dialer and trunk status",
+        "responses": {
+          "200": {
+            "description": "Status",
+            "content": { "application/json": { "schema": { "type": "object", "properties": {
+              "ok": { "type": "boolean" },
+              "worker_alive": { "type": "boolean" },
+              "gateway_state": { "type": "string", "description": "REGED when the trunk is registered" },
+              "calling_now": { "type": "boolean", "description": "True inside calling hours" },
+              "call_window": { "type": "string" },
+              "calls": { "type": "object", "additionalProperties": { "type": "integer" } }
+            } } } }
+          }
+        }
+      }
+    },
+    "/calls": {
+      "post": {
+        "operationId": "queueCalls",
+        "summary": "Queue promo calls to one or more numbers",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "allOf": [
+            { "$ref": "#/components/schemas/PhoneList" },
+            { "type": "object", "properties": {
+              "message": { "type": "string", "description": "Recording to play; omit for the default" },
+              "ref": { "type": "string", "maxLength": 200, "description": "Your own reference, returned with each call" }
+            } }
+          ] } } }
+        },
+        "responses": {
+          "202": {
+            "description": "At least one number was queued",
+            "content": { "application/json": { "schema": { "type": "object", "properties": {
+              "accepted": { "type": "integer" },
+              "rejected": { "type": "integer" },
+              "results": { "type": "array", "items": { "type": "object", "properties": {
+                "phone": { "type": "string" },
+                "call_id": { "type": "string" },
+                "status": { "type": "string" },
+                "error": { "type": "string", "enum": ["invalid_number", "do_not_call", "called_recently", "daily_cap_reached"] }
+              } } }
+            } } } }
+          },
+          "422": { "description": "No number was accepted; same body as 202" },
+          "400": { "description": "Bad request", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+          "429": { "description": "Rate limited; wait one minute" }
+        }
+      },
+      "get": {
+        "operationId": "listCalls",
+        "summary": "Calls changed since a time, newest first",
+        "parameters": [
+          { "name": "since", "in": "query", "schema": { "type": "string" }, "description": "ISO date-time or unix seconds" },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 500, "default": 100 } }
+        ],
+        "responses": {
+          "200": { "description": "Calls", "content": { "application/json": { "schema": { "type": "object", "properties": {
+            "calls": { "type": "array", "items": { "$ref": "#/components/schemas/Call" } }
+          } } } } }
+        }
+      }
+    },
+    "/calls/{call_id}": {
+      "get": {
+        "operationId": "getCall",
+        "summary": "Status and outcome of one call",
+        "parameters": [{ "name": "call_id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": {
+          "200": { "description": "The call", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Call" } } } },
+          "404": { "description": "Unknown call_id" }
+        }
+      }
+    },
+    "/dnc": {
+      "get": {
+        "operationId": "listDoNotCall",
+        "summary": "Numbers on the do-not-call list",
+        "responses": { "200": { "description": "List", "content": { "application/json": { "schema": { "type": "object", "properties": {
+          "dnc": { "type": "array", "items": { "type": "object", "properties": {
+            "phone": { "type": "string" }, "source": { "type": "string" }, "added_at": { "type": "string", "format": "date-time" }
+          } } }
+        } } } } } }
+      },
+      "post": {
+        "operationId": "addDoNotCall",
+        "summary": "Add numbers to the do-not-call list and cancel their queued calls",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PhoneList" } } } },
+        "responses": { "200": { "description": "Result", "content": { "application/json": { "schema": { "type": "object", "properties": {
+          "added": { "type": "array", "items": { "type": "string" } },
+          "invalid": { "type": "array", "items": { "type": "string" } }
+        } } } } } }
+      }
+    },
+    "/dnc/{phone}": {
+      "delete": {
+        "operationId": "removeDoNotCall",
+        "summary": "Remove a number from the do-not-call list",
+        "parameters": [{ "name": "phone", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Result" } }
+      }
+    }
+  }
+}

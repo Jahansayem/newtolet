@@ -34,7 +34,7 @@ const FormNavigation = ({ onSubmit, isLoading = false }) => {
             className={`flex-1 px-4 md:px-6 py-2 md:py-3 rounded-lg text-sm md:text-base font-semibold transition-all flex items-center justify-center gap-2 ${
               isProcessing
                 ? 'bg-gray-400 text-white cursor-not-allowed'
-                : 'bg-blue-500 text-white hover:bg-blue-600'
+                : 'bg-primary-500 text-white hover:bg-primary-600'
             }`}
           >
             {isProcessing ? (
@@ -79,7 +79,7 @@ const FormNavigation = ({ onSubmit, isLoading = false }) => {
             className={`flex-1 px-4 md:px-6 py-2 md:py-3 rounded-lg text-sm md:text-base font-semibold transition-all flex items-center justify-center gap-2 ${
               isProcessing
                 ? 'bg-gray-400 text-white cursor-not-allowed'
-                : 'bg-blue-500 text-white hover:bg-blue-600'
+                : 'bg-primary-500 text-white hover:bg-primary-600'
             }`}
           >
             <span>{t('common.next')}</span>

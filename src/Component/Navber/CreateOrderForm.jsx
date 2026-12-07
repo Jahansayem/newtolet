@@ -437,7 +437,7 @@ export default function CreateOrderForm() {
         ) : null}
 
         <div className="rounded-3xl border border-brand/10 bg-brand/5 px-5 py-4">
-          <p className="text-sm leading-6 text-[#16395f]">
+          <p className="text-sm leading-6 text-[#13283f]">
             {t('orders.create.locationHint')}
           </p>
         </div>

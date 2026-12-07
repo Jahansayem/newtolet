@@ -8,6 +8,7 @@ const VARIANT_CLASS = {
   pending: 'ui-badge-warning',
   danger: 'ui-badge-danger',
   promoted: 'ui-badge-promoted',
+  attention: 'ui-badge-attention',
 }
 
 /**

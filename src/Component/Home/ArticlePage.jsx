@@ -17,7 +17,7 @@ export default function ArticlePage() {
   return (
     <section className="mx-auto max-w-6xl px-4 py-12 sm:px-6 lg:px-8">
       <div className="overflow-hidden rounded-[32px] border border-slate-200 bg-white shadow-sm">
-        <div className="bg-gradient-to-br from-slate-950 via-[#123B5D] to-brand px-6 py-12 text-white sm:px-10 lg:px-12">
+        <div className="bg-gradient-to-br from-slate-950 via-[#14605a] to-brand px-6 py-12 text-white sm:px-10 lg:px-12">
           <p className="text-xs font-semibold uppercase tracking-[0.24em] text-white/70">{t('article.kicker')}</p>
           <h1 className="mt-4 max-w-3xl text-4xl font-bold leading-tight md:text-5xl">
             {t('article.title')}

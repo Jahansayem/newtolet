@@ -3,6 +3,7 @@ const PAGE_BY_PATH = Object.freeze({
   '/addproperty': 'addproperty',
   '/admin': 'admin',
   '/admin-dashboard': 'admin-dashboard',
+  '/agent': 'agent',
   '/article': 'article',
   '/book': 'book',
   '/book/buy-credits': 'book-buy-credits',
@@ -174,3 +175,17 @@ export const buildAdminEditPropertyHref = (propertyId) =>
 
 export const buildDashboardHref = (tab = 'dashboard') =>
   buildPageHref('dashboard', { tab })
+
+/** True on agents.<domain>, the host that serves the field agent portal. */
+export const isAgentPortalHost = (hostname = typeof window === 'undefined' ? '' : window.location.hostname) =>
+  String(hostname || '').toLowerCase().startsWith('agents.')
+
+/**
+ * Where a user lands after logging in, registering or resetting a password when
+ * no explicit target was asked for: the agent portal on the agents host (or when
+ * `next` points at it), the dashboard everywhere else.
+ */
+export const buildPostAuthHref = ({ next = null, hostname } = {}) => {
+  const wantsPortal = typeof next === 'string' && /^\/agent(\/|\?|$)/.test(next)
+  return wantsPortal || isAgentPortalHost(hostname) ? buildPageHref('agent') : buildDashboardHref()
+}

@@ -4,11 +4,14 @@ import { runAdminListQuery } from './adminQuery'
 import { callAdminRpc } from './adminRpc'
 import { invalidateAdminSnapshots } from './adminCache'
 
+// `contact` is the order_contacts row of an order an AI agent placed for a Messenger customer
+// (supabase/migrations/20261201090000_order_home_agent_api.sql); website orders have none.
 export const ORDER_LIST_COLUMNS = `
   id, user_id, division, district, area, sub_area, category, rooms, property_need_from, max_budget,
   additional_preferences, package, cost, status, is_job_feed_posted, job_feed_posted_at, job_feed_title,
   job_feed_description, admin_note, assigned_to, archived_at, created_at, updated_at,
-  customer:users!orders_user_id_fkey(id, name, email, phone)
+  customer:users!orders_user_id_fkey(id, name, email, phone),
+  contact:order_contacts(customer_name, customer_phone, facebook_name, facebook_thread_url, source, created_by_label)
 `
 
 const SEARCH_COLUMNS = ['category', 'area', 'district', 'division', 'sub_area', 'job_feed_title']

@@ -5,7 +5,9 @@
 //   1. the legacy fallback: a user with users.is_admin = true but no membership
 //      rows (or an unreachable RPC) is treated as super_admin;
 //   2. documentation and client-side pre-checks (hide/disable controls).
-// Keep ROLE_PERMISSIONS identical to the seed in the admin roles migration; the
+// Keep ROLE_PERMISSIONS identical to the seed in the admin roles migration (plus
+// the agents.* rows added by 20261210090000_field_agents.sql and
+// 20261213090000_field_agent_payouts.sql); the
 // RLS test suite asserts the per-role counts match.
 //
 // Pure module: no Supabase import, safe for node --test.
@@ -46,6 +48,9 @@ export const PERMISSIONS = Object.freeze({
   CONTENT_MANAGE: 'content.manage',
   SETTINGS_MANAGE: 'settings.manage',
   AUDIT_VIEW: 'audit.view',
+  AGENTS_VIEW: 'agents.view',
+  AGENTS_MANAGE: 'agents.manage',
+  AGENTS_PAYOUTS: 'agents.payouts',
 })
 
 const ALL_PERMISSIONS = Object.freeze(Object.values(PERMISSIONS))
@@ -63,6 +68,8 @@ export const ROLE_PERMISSIONS = Object.freeze({
     PERMISSIONS.ORDERS_MANAGE,
     PERMISSIONS.INQUIRIES_MANAGE,
     PERMISSIONS.FEEDBACK_REVIEW,
+    PERMISSIONS.AGENTS_VIEW,
+    PERMISSIONS.AGENTS_MANAGE,
   ]),
   finance: Object.freeze([
     PERMISSIONS.DASHBOARD_VIEW,
@@ -73,6 +80,8 @@ export const ROLE_PERMISSIONS = Object.freeze({
     PERMISSIONS.PRICING_MANAGE,
     PERMISSIONS.REFUNDS_REVIEW,
     PERMISSIONS.ORDERS_MANAGE,
+    PERMISSIONS.AGENTS_VIEW,
+    PERMISSIONS.AGENTS_PAYOUTS,
   ]),
   support: Object.freeze([
     PERMISSIONS.DASHBOARD_VIEW,
@@ -82,6 +91,7 @@ export const ROLE_PERMISSIONS = Object.freeze({
     PERMISSIONS.ORDERS_MANAGE,
     PERMISSIONS.INQUIRIES_MANAGE,
     PERMISSIONS.FEEDBACK_REVIEW,
+    PERMISSIONS.AGENTS_VIEW,
   ]),
   content_manager: Object.freeze([
     PERMISSIONS.DASHBOARD_VIEW,

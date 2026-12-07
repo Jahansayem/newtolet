@@ -194,7 +194,7 @@ const PropertyCollectionsPanel = ({ type }) => {
 
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="rounded-full bg-sky-50 px-3 py-1 text-xs font-semibold text-brand">
+                        <span className="rounded-full bg-primary-50 px-3 py-1 text-xs font-semibold text-brand">
                           {tv('categories', item.category)}
                         </span>
                         <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600">

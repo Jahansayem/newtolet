@@ -58,9 +58,9 @@ export default function OrderhomeLanding() {
                         </div>
                     </div>
 
-                    <div className='rounded-[32px] bg-gradient-to-br from-[#f5fbff] via-white to-[#eef5ff] p-6 shadow-[0_18px_50px_rgba(30,115,184,0.12)] ring-1 ring-brand/10 lg:p-8'>
-                        <div className='rounded-[28px] bg-[#0f2740] p-6 text-white lg:p-8'>
-                            <p className='text-sm font-semibold uppercase tracking-[0.2em] text-[#8cc9ff]'>
+                    <div className='rounded-[32px] bg-gradient-to-br from-[#f3f9f8] via-white to-[#e8f4f3] p-6 shadow-[0_18px_50px_rgba(28, 121, 114,0.12)] ring-1 ring-brand/10 lg:p-8'>
+                        <div className='rounded-[28px] bg-[#13283f] p-6 text-white lg:p-8'>
+                            <p className='text-sm font-semibold uppercase tracking-[0.2em] text-[#f2c75c]'>
                                 {t('orders.landing.howItWorks')}
                             </p>
                             <div className='mt-6 space-y-5'>
@@ -70,7 +70,7 @@ export default function OrderhomeLanding() {
                                             {step.icon}
                                         </div>
                                         <div>
-                                            <p className='text-sm font-semibold text-[#8cc9ff]'>{t('orders.landing.step', { number: index + 1 })}</p>
+                                            <p className='text-sm font-semibold text-[#f2c75c]'>{t('orders.landing.step', { number: index + 1 })}</p>
                                             <h2 className='mt-1 text-lg font-semibold text-white'>{t(step.titleKey)}</h2>
                                             <p className='mt-1 text-sm leading-6 text-slate-200'>{t(step.descriptionKey)}</p>
                                         </div>

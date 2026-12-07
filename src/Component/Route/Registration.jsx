@@ -5,7 +5,7 @@ import { FaGift } from 'react-icons/fa';
 import { FcGoogle } from 'react-icons/fc';
 import { getPublicReferralCandidate } from '../../services/referralService';
 import { signInWithGoogle } from '../../services/authService';
-import { buildDashboardHref, buildPageHref } from '../../lib/routePaths.js';
+import { buildPageHref, buildPostAuthHref } from '../../lib/routePaths.js';
 import { useAuth } from '../../hooks/useAuth';
 import { useLanguage } from '../../i18n/useLanguage';
 import LanguageToggle from '../../components/LanguageToggle.jsx';
@@ -52,7 +52,8 @@ const Registration = () => {
     const isMountedRef = useRef(true);
     const redirectTimerRef = useRef(null);
     const hasNavigatedRef = useRef(false);
-    const redirectTarget = buildDashboardHref();
+    // The agent portal sends people here with ?next=/agent/; on the agents host the portal is the default.
+    const redirectTarget = buildPostAuthHref({ next: searchParams.get('next') });
 
     // Cleanup on unmount
     useEffect(() => {
@@ -296,9 +297,9 @@ const Registration = () => {
                 <svg className='absolute w-full h-full' xmlns='http://www.w3.org/2000/svg'>
                     <defs>
                         <linearGradient id='wave-gradient' x1='0%' y1='0%' x2='100%' y2='100%'>
-                            <stop offset='0%' style={{stopColor: '#1E73B8', stopOpacity: 0.1}} />
-                            <stop offset='50%' style={{stopColor: '#42a5f5', stopOpacity: 0.15}} />
-                            <stop offset='100%' style={{stopColor: '#1E73B8', stopOpacity: 0.1}} />
+                            <stop offset='0%' style={{stopColor: '#1c7972', stopOpacity: 0.1}} />
+                            <stop offset='50%' style={{stopColor: '#3a978e', stopOpacity: 0.15}} />
+                            <stop offset='100%' style={{stopColor: '#1c7972', stopOpacity: 0.1}} />
                         </linearGradient>
                     </defs>
                     <path className='wave-path wave-1' fill='url(#wave-gradient)' d='M0,160 C320,300,420,300,740,160 C1060,20,1120,20,1920,160 L1920,0 L0,0 Z' />
@@ -314,7 +315,7 @@ const Registration = () => {
             {/* Geometric Shapes */}
             <div className='absolute top-20 right-10 w-20 h-20 border-4 border-brand opacity-20 rotate-45 animate-spin-slow'></div>
             <div className='absolute bottom-32 left-16 w-16 h-16 bg-brand opacity-10 rounded-full animate-pulse-slow'></div>
-            <div className='absolute top-1/3 left-1/4 w-12 h-12 border-4 border-[#42a5f5] opacity-15 animate-bounce-slow'></div>
+            <div className='absolute top-1/3 left-1/4 w-12 h-12 border-4 border-[#3a978e] opacity-15 animate-bounce-slow'></div>
 
             <form onSubmit={handleSubmit} className='auth-form-shell'>
                 <div className='auth-card auth-card-wide login-card-border text-sm'>

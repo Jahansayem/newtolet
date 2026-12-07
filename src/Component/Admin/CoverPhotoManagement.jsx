@@ -290,14 +290,14 @@ const CoverPhotoManagement = () => {
                 <label className="block text-sm font-medium text-gray-700 mb-2">
                   Select Image File
                 </label>
-                <div className="mb-3 rounded-lg border border-blue-200 bg-blue-50 p-3">
-                  <p className="text-sm text-blue-800">
+                <div className="mb-3 rounded-lg border border-primary-200 bg-primary-50 p-3">
+                  <p className="text-sm text-primary-800">
                     <strong>Minimum size:</strong> {COVER_BANNER_GUIDANCE.minimumWidth}x{COVER_BANNER_GUIDANCE.minimumHeight}px
                   </p>
-                  <p className="text-sm text-blue-800 mt-1">
+                  <p className="text-sm text-primary-800 mt-1">
                     <strong>Recommended:</strong> {COVER_BANNER_GUIDANCE.recommendedWidth}x{COVER_BANNER_GUIDANCE.recommendedHeight}px or larger in a wide banner ratio.
                   </p>
-                  <p className="text-sm text-blue-800 mt-1">
+                  <p className="text-sm text-primary-800 mt-1">
                     <strong>Auto-optimization:</strong> Uploads are converted to high-quality WebP and sized for homepage hero use.
                   </p>
                 </div>
@@ -513,7 +513,7 @@ const CoverPhotoManagement = () => {
                     onClick={() => handleMoveUp(index)}
                     disabled={index === 0}
                     aria-label="Move up in order"
-                    className="flex items-center justify-center px-3 py-2 bg-blue-100 text-blue-600 rounded-lg hover:bg-blue-200 transition disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="flex items-center justify-center px-3 py-2 bg-primary-100 text-primary-600 rounded-lg hover:bg-primary-200 transition disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     <FiArrowUp size={16} />
                   </button>
@@ -522,7 +522,7 @@ const CoverPhotoManagement = () => {
                     onClick={() => handleMoveDown(index)}
                     disabled={index === photos.length - 1}
                     aria-label="Move down in order"
-                    className="flex items-center justify-center px-3 py-2 bg-blue-100 text-blue-600 rounded-lg hover:bg-blue-200 transition disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="flex items-center justify-center px-3 py-2 bg-primary-100 text-primary-600 rounded-lg hover:bg-primary-200 transition disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     <FiArrowDown size={16} />
                   </button>

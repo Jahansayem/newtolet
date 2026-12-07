@@ -71,7 +71,7 @@ const ModalSearchForm = ({
               value={filters.search}
               onChange={(e) => handleFieldChange('search', e.target.value)}
               placeholder={t('search.overlay.locationPlaceholder')}
-              className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm text-gray-700 placeholder-gray-400 outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+              className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm text-gray-700 placeholder-gray-400 outline-none focus:border-primary-500 focus:ring-1 focus:ring-primary-500"
             />
           </div>
 
@@ -82,7 +82,7 @@ const ModalSearchForm = ({
               value={filters.search}
               onChange={(e) => handleFieldChange('search', e.target.value)}
               placeholder={t('search.overlay.propertyIdPlaceholder')}
-              className="w-full rounded-lg border border-gray-300 px-4 py-2.5 pr-10 text-sm text-gray-700 placeholder-gray-400 outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+              className="w-full rounded-lg border border-gray-300 px-4 py-2.5 pr-10 text-sm text-gray-700 placeholder-gray-400 outline-none focus:border-primary-500 focus:ring-1 focus:ring-primary-500"
             />
             <FiSearch className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
           </div>
@@ -105,7 +105,7 @@ const ModalSearchForm = ({
                   onClick={() => handleCategoryClick(category)}
                   className={`rounded-full px-4 py-2 text-sm font-medium transition ${
                     selectedCategory === category
-                      ? 'bg-blue-600 text-white'
+                      ? 'bg-primary-600 text-white'
                       : 'bg-gray-200 text-gray-700 hover:bg-gray-300'
                   }`}
                 >
@@ -121,7 +121,7 @@ const ModalSearchForm = ({
             <select
               value={filters.division}
               onChange={(e) => handleFieldChange('division', e.target.value)}
-              className="w-full appearance-none rounded-lg border border-gray-300 bg-white px-4 py-2.5 pr-10 text-sm text-gray-700 outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 disabled:bg-gray-100 disabled:text-gray-400"
+              className="w-full appearance-none rounded-lg border border-gray-300 bg-white px-4 py-2.5 pr-10 text-sm text-gray-700 outline-none focus:border-primary-500 focus:ring-1 focus:ring-primary-500 disabled:bg-gray-100 disabled:text-gray-400"
             >
               <option value="">{t('search.overlay.selectDivision')}</option>
               {locationOptions.divisions.map((division) => (
@@ -139,7 +139,7 @@ const ModalSearchForm = ({
               value={filters.district}
               onChange={(e) => handleFieldChange('district', e.target.value)}
               disabled={isDistrictDisabled}
-              className="w-full appearance-none rounded-lg border border-gray-300 bg-white px-4 py-2.5 pr-10 text-sm text-gray-700 outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 disabled:bg-gray-100 disabled:text-gray-400"
+              className="w-full appearance-none rounded-lg border border-gray-300 bg-white px-4 py-2.5 pr-10 text-sm text-gray-700 outline-none focus:border-primary-500 focus:ring-1 focus:ring-primary-500 disabled:bg-gray-100 disabled:text-gray-400"
             >
               <option value="">
                 {isDistrictDisabled ? t('search.overlay.selectDivisionFirst') : t('search.overlay.selectDistrict')}
@@ -159,7 +159,7 @@ const ModalSearchForm = ({
               value={filters.upazilla}
               onChange={(e) => handleFieldChange('upazilla', e.target.value)}
               disabled={isAreaDisabled}
-              className="w-full appearance-none rounded-lg border border-gray-300 bg-white px-4 py-2.5 pr-10 text-sm text-gray-700 outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 disabled:bg-gray-100 disabled:text-gray-400"
+              className="w-full appearance-none rounded-lg border border-gray-300 bg-white px-4 py-2.5 pr-10 text-sm text-gray-700 outline-none focus:border-primary-500 focus:ring-1 focus:ring-primary-500 disabled:bg-gray-100 disabled:text-gray-400"
             >
               <option value="">
                 {isAreaDisabled ? t('search.overlay.selectDivisionFirst') : t('search.overlay.selectArea')}
@@ -183,7 +183,7 @@ const ModalSearchForm = ({
             </button>
             <button
               type="submit"
-              className="rounded-lg bg-blue-600 px-6 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700"
+              className="rounded-lg bg-primary-600 px-6 py-2.5 text-sm font-semibold text-white transition hover:bg-primary-700"
             >
               {t('common.search')}
             </button>

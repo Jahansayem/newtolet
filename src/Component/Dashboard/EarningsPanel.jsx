@@ -150,7 +150,7 @@ const EarningsPanel = () => {
                           earning.status === 'available'
                             ? 'bg-green-100 text-green-700'
                             : earning.status === 'withdrawn'
-                              ? 'bg-blue-100 text-blue-700'
+                              ? 'bg-primary-100 text-primary-700'
                               : 'bg-gray-100 text-gray-700'
                         }`}
                       >

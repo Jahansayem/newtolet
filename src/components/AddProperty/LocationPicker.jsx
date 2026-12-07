@@ -315,13 +315,13 @@ const LocationPicker = ({
                 type='text'
                 value={searchAddress}
                 onChange={(e) => setSearchAddress(e.target.value)}
-                className='flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500'
+                className='flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500'
                 placeholder={t('addProperty.location.picker.searchPlaceholder')}
               />
               <button
                 onClick={handleGeocodeSearch}
                 disabled={loading}
-                className='px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 disabled:bg-gray-400'
+                className='px-4 py-2 bg-primary-500 text-white rounded-lg hover:bg-primary-600 disabled:bg-gray-400'
               >
                 {loading ? '...' : t('common.search')}
               </button>
@@ -340,7 +340,7 @@ const LocationPicker = ({
               type='text'
               value={searchPreset}
               onChange={(e) => setSearchPreset(e.target.value)}
-              className='w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 mb-3'
+              className='w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 mb-3'
               placeholder={t('addProperty.location.picker.filterPlaceholder')}
             />
             <div className='max-h-48 overflow-y-auto border border-gray-200 rounded-lg p-2 grid grid-cols-2 gap-2'>
@@ -353,8 +353,8 @@ const LocationPicker = ({
                     }
                     className={`p-2 rounded-lg border-2 text-sm font-medium transition-all ${
                       lat === location.lat && lng === location.lng
-                        ? 'border-blue-500 bg-blue-50 text-blue-700'
-                        : 'border-gray-300 bg-white text-gray-700 hover:border-blue-300'
+                        ? 'border-primary-500 bg-primary-50 text-primary-700'
+                        : 'border-gray-300 bg-white text-gray-700 hover:border-primary-300'
                     }`}
                   >
                     {location.name}
@@ -385,7 +385,7 @@ const LocationPicker = ({
                   type='number'
                   value={lat}
                   onChange={(e) => setLat(e.target.value)}
-                  className='w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500'
+                  className='w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500'
                   placeholder={t('addProperty.location.picker.latPlaceholder')}
                   step='0.0001'
                   min='-90'
@@ -400,7 +400,7 @@ const LocationPicker = ({
                   type='number'
                   value={lng}
                   onChange={(e) => setLng(e.target.value)}
-                  className='w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500'
+                  className='w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500'
                   placeholder={t('addProperty.location.picker.lngPlaceholder')}
                   step='0.0001'
                   min='-180'
@@ -414,7 +414,7 @@ const LocationPicker = ({
                 href='https://maps.google.com'
                 target='_blank'
                 rel='noopener noreferrer'
-                className='text-blue-500 hover:underline'
+                className='text-primary-500 hover:underline'
               >
                 {t('addProperty.location.picker.googleMaps')}
               </a>
@@ -445,8 +445,8 @@ const LocationPicker = ({
                   {t('addProperty.location.picker.previewUnavailable')}
                 </div>
               )}
-              <div className='mt-2 bg-blue-50 border border-blue-200 rounded-lg p-3'>
-                <p className='text-sm text-blue-800'>
+              <div className='mt-2 bg-primary-50 border border-primary-200 rounded-lg p-3'>
+                <p className='text-sm text-primary-800'>
                   <strong>{t('addProperty.location.picker.selected')}</strong> {parseFloat(lat).toFixed(4)}, {parseFloat(lng).toFixed(4)}
                 </p>
               </div>
@@ -470,7 +470,7 @@ const LocationPicker = ({
             </button>
             <button
               onClick={handleConfirm}
-              className='flex-1 px-4 py-2 bg-blue-500 text-white rounded-lg font-semibold hover:bg-blue-600 disabled:bg-gray-400'
+              className='flex-1 px-4 py-2 bg-primary-500 text-white rounded-lg font-semibold hover:bg-primary-600 disabled:bg-gray-400'
               disabled={!lat || !lng}
             >
               {t('addProperty.location.picker.confirm')}

@@ -12,7 +12,7 @@ const InteractiveMap = ({
   height = '400px',
   zoom = 15,
   showMarker = true,
-  markerColor = '#1E73B8',
+  markerColor = '#1c7972',
   alt = 'Location map',
   className = '',
   showNavigationLinks = true,
@@ -106,7 +106,7 @@ const InteractiveMap = ({
             href={googleMapsUrl}
             target='_blank'
             rel='noopener noreferrer'
-            className='flex items-center justify-center gap-2 px-4 py-2.5 bg-blue-50 text-blue-700 rounded-lg hover:bg-blue-100 transition font-medium text-sm'
+            className='flex items-center justify-center gap-2 px-4 py-2.5 bg-primary-50 text-primary-700 rounded-lg hover:bg-primary-100 transition font-medium text-sm'
           >
             <FiExternalLink size={18} />
             Google Maps
